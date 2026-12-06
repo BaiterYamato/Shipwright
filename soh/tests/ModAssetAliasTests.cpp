@@ -644,7 +644,7 @@ void ShipmodExtractedPrivateAssetsLifecycle(const std::filesystem::path& provide
     const auto manifest = [](std::string_view id) {
         return "id='" + std::string(id) +
                "'\nname='Asset fixture'\nversion='1.0.0'\n"
-               "api='>=0.5 <1.0'\nentrypoint='main.lua'\ngames=['oot']\n";
+               "api='>=1.0.0 <2.0.0'\nentrypoint='main.lua'\ngames=['oot']\n";
     };
 
     WriteZipEntries(mods / "pilot.shipmod",

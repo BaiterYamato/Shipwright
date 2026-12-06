@@ -1570,7 +1570,7 @@ static void TestActorDamageLuaHostContract() {
     manifest.id = "test.f2i_actor_damage";
     manifest.name = "Contrato Lua de dano no host";
     manifest.version = "0.1.0";
-    manifest.apiRange = ">=0.4 <0.6";
+    manifest.apiRange = ">=1.0.0 <2.0.0";
     manifest.entrypoint = "main.lua";
     manifest.loadPriority = 50;
     const auto loaded = host.LoadModFromManifestAndSource(manifest, R"lua(
