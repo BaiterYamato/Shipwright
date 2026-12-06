@@ -5,8 +5,6 @@ param(
     [string]$LayoutHeader = 'build\x64\native-sdk\oot_layout_id.h',
     [string]$JsonLicense = '..\shipwright-limpo\Shipwright\build\x64\vcpkg\installed\x64-windows-static\share\nlohmann-json\copyright',
     [string]$OutputDirectory = 'build\nei-core',
-    [string]$HostExecutable = 'x64\Release\soh.exe',
-    [string]$HostSymbols = 'x64\Release\soh.symbols',
     # Saída do tools/build-nei-assets.py: nei-assets-<componente>.o2r e nei-assets-manifest.json.
     [string]$AssetsDirectory = 'build\nei-assets',
     # full: core+SM64+SSBB, conferido contra oot.o2r e mm.o2r. oot (RC11): core+SSBB, sem MM.
@@ -28,6 +26,8 @@ param(
 # O código de itens do fork NEI chama o soh.exe pelo acesso interno "nei-core" (SDK v1 D13, ABI 1.4): o manifesto
 # leva o layout id do host e o SHA-256 do patch-pins.json, não o SHA-256 do executável. Outro build do mesmo layout
 # aceita o pacote; uma função sobreposta que mudou no host recusa os desvios (o host compara os pins).
+# SDK v1 (N3): o pacote não leva soh.symbols. O host só aceita o soh.symbols do próprio soh.exe
+# (OotNativeEscapeWin.cpp, Symbols()); o de outro build trocado pelo dele derrubaria todo o resolve do NEI.
 # Os assets vêm do fork NEI (skijer/Shipwright, branch Not-Enough-Items, c29262b), que não declara licença; o
 # NOTICE.md e o docs/LICENSES.md do pacote dizem a origem.
 
@@ -142,13 +142,6 @@ if (-not $layoutMatch.Success) {
     throw "Layout id not found in $LayoutHeader"
 }
 $layout = $layoutMatch.Groups[1].Value.Substring(0, 8)
-$fingerprint = (Get-FileHash -LiteralPath (Resolve-InputFile $HostExecutable 'Host executable') -Algorithm SHA256).Hash.ToLowerInvariant()
-$symbolsFile = Resolve-InputFile $HostSymbols 'Host symbols'
-$symbolsHeader = @(Get-Content -LiteralPath $symbolsFile -TotalCount 2)
-if ($symbolsHeader.Count -ne 2 -or $symbolsHeader[0] -ne 'linkspan-symbols 1' -or
-    $symbolsHeader[1] -ne "sha256 $fingerprint") {
-    throw "soh.symbols não corresponde ao soh.exe ($fingerprint): $symbolsFile"
-}
 
 $sourceRoot = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path 'soh\native-sdk\nei-core'))
 $packageRoot = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $OutputDirectory))
@@ -160,13 +153,15 @@ if (Test-Path -LiteralPath $staging) {
 foreach ($directory in @('provider', 'assets', 'include\linkspan\nei', 'docs\examples\heart-seeds')) {
     [System.IO.Directory]::CreateDirectory((Join-Path $coreStage $directory)) | Out-Null
 }
-Copy-Item -LiteralPath $symbolsFile -Destination (Join-Path $packageRoot 'soh.symbols') -Force
 
 $coreManifest = @'
 id = "linkspan.nei"
 name = "Not Enough Items (Link-Span)"
 version = "__VERSION__"
 api = ">=0.5.0 <0.6.0"
+# SDK v1 (D18): motor alargado; os itens do NEI usam a faixa de ids de mod 0xA0-0xEF, que o host só trata com o motor
+# alargado (botão C, save, randomizer).
+engine = "extended"
 entrypoint = "main.lua"
 games = ["oot"]
 kind = "core_extension"
@@ -211,6 +206,8 @@ id = "linkspan.nei-demo"
 name = "Not Enough Items Demo"
 version = "__VERSION__"
 api = ">=0.5.0 <0.6.0"
+# SDK v1 (D18): o add-on não pede o motor alargado; quem o liga é o linkspan.nei, do qual ele depende.
+engine = "upstream"
 entrypoint = "main.lua"
 games = ["oot"]
 
@@ -326,8 +323,8 @@ $report = [ordered]@{
     size = (Get-Item -LiteralPath $package).Length
     sha256 = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
     layout = $layoutMatch.Groups[1].Value
-    host_fingerprint = $fingerprint
-    host_symbols = 'soh.symbols (instalar ao lado de soh.exe)'
+    patch_pins_sha256 = $pinsSha256
+    host_symbols = 'não vai no pacote: o host usa o soh.symbols do próprio soh.exe'
     contents = @($contents)
 }
 Write-Utf8NoBom ([System.IO.Path]::ChangeExtension($package, '.contents.json')) ($report | ConvertTo-Json -Depth 4)

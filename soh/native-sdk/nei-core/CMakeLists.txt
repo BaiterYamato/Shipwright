@@ -80,6 +80,24 @@ if(nei_sync_result EQUAL 3)
 elseif(NOT nei_sync_result EQUAL 0)
     message(FATAL_ERROR "fork/sync.py falhou; confira se o commit do fork está no git do host")
 endif()
+# SDK v1 (N2): pins da cópia do fork, da mesma árvore (host_root) e no mesmo momento (este configure) do sync.py. O
+# build compara com os pins da árvore do SDK (linkspan_nei_patch_pins, --expect) e falha se divergirem. Os arquivos das
+# funções pinadas, nas duas árvores, disparam um novo configure quando mudam.
+set(nei_fork_pins "${nei_fork_dir}/fork-pins.json")
+set(nei_fork_pin_files "${nei_fork_dir}/fork-pins-files.txt")
+execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${fork_src}/gen_internal_list.py" --nei-fork "${nei_fork_dir}"
+    --sdk-root "${nei_sdk_host_root}" --pin-root "${host_root}" --out-snapshot "${nei_fork_pins}"
+    --out-depends "${nei_fork_pin_files}" RESULT_VARIABLE nei_fork_pins_result)
+if(NOT nei_fork_pins_result EQUAL 0)
+    message(FATAL_ERROR "fork/gen_internal_list.py: não deu para tirar os pins da cópia do fork de ${host_root}")
+endif()
+file(STRINGS "${nei_fork_pin_files}" nei_fork_pinned_sources ENCODING UTF-8)
+foreach(nei_pinned_source IN LISTS nei_fork_pinned_sources)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${host_root}/${nei_pinned_source}" "${nei_sdk_host_root}/${nei_pinned_source}")
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${fork_src}/gen_internal_list.py" "${nei_sdk_host_root}/tools/linkspan_source_pin.py")
 # Funções que o fork acrescentou em arquivos do host; a do z_player.c (extracted/unit) entra no player_unit.c.
 file(GLOB nei_fork_extracted "${nei_fork_dir}/extracted/*.c")
 
@@ -220,11 +238,12 @@ endforeach()
 # sobrepõe (os 7 desvios fixos + as sobrepostas do overlay). Roda a cada build depois da DLL (os nomes saem do
 # gen_imports.py) e só regrava o que mudou. Os pins são do fonte da árvore do host do SDK, a mesma que o host usa
 # no catálogo dele (tools/gen-internal-catalog.py); o pacote leva provider/patch-pins.json e o SHA-256 dele.
+# N2: --expect falha o build (e apaga o patch-pins.json) se esses pins divergirem dos da cópia do fork (fork-pins.json).
 set(nei_internal_list "${CMAKE_BINARY_DIR}/nei-internal-catalog.txt")
 add_custom_target(linkspan_nei_patch_pins ALL
     COMMAND "${Python3_EXECUTABLE}" -B "${fork_src}/gen_internal_list.py"
         --names "${nei_fork_dir}/nei_host_names.txt" --nei-fork "${nei_fork_dir}" --sdk-root "${nei_sdk_host_root}"
-        --out-list "${nei_internal_list}" --out-pins "${provider_dir}/patch-pins.json"
+        --out-list "${nei_internal_list}" --out-pins "${provider_dir}/patch-pins.json" --expect "${nei_fork_pins}"
     BYPRODUCTS "${nei_internal_list}" "${provider_dir}/patch-pins.json"
     COMMENT "nei-core: lista interna nei-core e patch-pins.json"
     VERBATIM)
@@ -244,3 +263,7 @@ add_test(NAME linkspan_nei_internal_catalog_check COMMAND "${Python3_EXECUTABLE}
     --list "${nei_sdk_host_root}/tools/internal-catalog-nei.txt" --check-provider "${nei_internal_list}")
 add_test(NAME linkspan_nei_readapt_tests COMMAND "${Python3_EXECUTABLE}" -B -m unittest test_readapt
          WORKING_DIRECTORY "${fork_src}")
+# N2: pins da cópia do fork × pins da árvore do SDK (árvores falsas; o normalizador é o do SDK).
+add_test(NAME linkspan_nei_internal_list_tests COMMAND "${Python3_EXECUTABLE}" -B -m unittest test_internal_list
+         WORKING_DIRECTORY "${fork_src}")
+set_tests_properties(linkspan_nei_internal_list_tests PROPERTIES ENVIRONMENT "NEI_SDK_ROOT=${nei_sdk_host_root}")
