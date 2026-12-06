@@ -48,6 +48,17 @@ NAME_DEFINE = re.compile(r'^\s*#define\s+(LINKSPAN_OOT_\w+)\s+"((?:oot|linkspan\
 LEVEL_DEFINE = re.compile(r"^\s*#define\s+(\w+)_STABILITY\s+(LINKSPAN_API_\w+)", re.M)
 RUNTIME_MEMBER = re.compile(r"\(SHIP_NATIVE_CALL\s*\*\s*(\w+)\)")
 DOC_ROW = re.compile(r"^\|\s*`([a-z][\w.\-]*)`\s*\|\s*([^|]+?)\s*\|", re.M)
+# D3 (PARECER-API A4): derive game-pointer violations directly from header signatures, so a new
+# hook or service carrying a game pointer cannot pass as STABLE even if absent from GAME_POINTER_ITEMS.
+GAME_POINTER_RE = re.compile(
+    r"\b(?:PlayState|Actor|Player|SaveContext|LightInfo|GraphicsContext|CollisionContext|Gfx|EnItem00)\s*\*"
+    r"|\bvoid\s*\*\s*(?:play_state|actor|player|save_ctx|gfx_ctx|light_info)\b"
+)
+
+
+def strip_comments(src: str) -> str:
+    src = re.sub(r"/\*.*?\*/", " ", src, flags=re.S)
+    return re.sub(r"//[^\n]*", "", src)
 
 
 def read(path: pathlib.Path) -> str:
@@ -62,10 +73,22 @@ def main() -> int:
     failures = []
 
     published = {}  # macro -> name
+    header_game_pointers = set()
     for folder in (root / "soh/soh/native", root / "soh/native-sdk/include"):
         for header in sorted(folder.glob("*.h")):
-            for macro, name in NAME_DEFINE.findall(read(header)):
+            clean = strip_comments(read(header))
+            defs = list(NAME_DEFINE.finditer(clean))
+            for idx, match in enumerate(defs):
+                macro, name = match.group(1), match.group(2)
                 published[macro] = name
+                if len(defs) == 1:
+                    section = clean
+                else:
+                    start = match.start()
+                    end = defs[idx + 1].start() if idx + 1 < len(defs) else len(clean)
+                    section = clean[start:end]
+                if GAME_POINTER_RE.search(section):
+                    header_game_pointers.add(name)
 
     levels_text = read(root / "soh/soh/native/oot_api_levels.h")
     levels = {}
@@ -87,8 +110,9 @@ def main() -> int:
         if macro not in published and macro != "LINKSPAN_OOT_PUBLIC_SYMBOLS":
             failures.append(f"oot_api_levels.h: {macro}_STABILITY names no published hook or service")
 
+    all_game_pointers = GAME_POINTER_ITEMS | header_game_pointers
     for name, level in sorted(by_name.items()):
-        if name in GAME_POINTER_ITEMS and level == "stable":
+        if name in all_game_pointers and level == "stable":
             failures.append(f"D3: {name} carries a game pointer but is STABLE")
     for name in sorted(D3_EXPERIMENTAL):
         if by_name.get(name) != "experimental":

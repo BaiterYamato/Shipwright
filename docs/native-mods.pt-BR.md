@@ -803,8 +803,10 @@ fim de linha e comentários **não** alteram o id, nem mudanças internas em
 `soh/src` ou no restante de `soh/soh`. Só o MSVC da máquina de build do corte SDK v1
 foi medido: outro compilador ou outra versão dele pode dispor um tipo de outro jeito,
 e isso não foi testado. Provider que declara outro
-`host_layout_id` é desligado antes de a DLL carregar; providers que usam escape hatch ainda dependem do fingerprint
-exato do executável e de símbolos correspondentes. Já mudanças em structs z64 ou nos
+`host_layout_id` é desligado antes de a DLL carregar; providers que usam
+acesso interno (`internal_access` + `patch-pins.json`, D13/D40) são verificados por
+`host_layout_id`, pins de fonte das funções desviadas e `soh.symbols` compatível — sem depender
+do hash do executável (`host_fingerprints` fica apenas para o caminho legado depreciado). Já mudanças em structs z64 ou nos
 contratos de serviço alteram, e nesse caso recompile o provider contra o SDK
 correspondente. Código nativo roda com os poderes do processo; erros de memória
 podem derrubar o jogo. A verificação de layout não transforma a DLL em sandbox.

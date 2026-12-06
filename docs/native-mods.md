@@ -784,8 +784,9 @@ change it; internal changes in `soh/src` or the rest of `soh/soh` do not either.
 Only the MSVC on the build machine of the SDK v1 cut was measured: another compiler
 or another compiler version may lay out a type differently, and that was not tested.
 A provider declaring a different `host_layout_id` is disabled before its DLL loads. Providers
-using the escape hatch still depend on exact executable fingerprint and matching
-symbols. Changes to z64 structs or service contracts change the layout; rebuild
+using internal access (`internal_access` + `patch-pins.json`, D13/D40) are verified against
+`host_layout_id`, the source pins of patched host functions, and matching `soh.symbols` — not
+the executable hash; exact `host_fingerprints` applies only to the deprecated legacy path. Changes to z64 structs or service contracts change the layout; rebuild
 against the matching SDK. Native code has the process's privileges and memory
 errors can crash the game. Layout verification does not sandbox the DLL.
 
