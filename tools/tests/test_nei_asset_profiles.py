@@ -369,6 +369,7 @@ class PowerShellTests(Fixtures):
                 self.assertFalse(any(n.endswith('soh.symbols') for n in names))
                 self.assertFalse((self.root / 'package' / 'soh.symbols').exists())
                 self.assertIn('\nengine = "extended"\n', mod_manifest)
+                self.assertIn('\napi = ">=1.0.0 <2.0.0"\n', mod_manifest)  # D26
                 self.assertIn('\npatch_pins = "provider/patch-pins.json"\n', mod_manifest)
                 self.assertEqual(packed['profile'], profile)
                 self.assertEqual(packed['game_data']['replaced'], [])

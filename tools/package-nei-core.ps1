@@ -158,7 +158,7 @@ $coreManifest = @'
 id = "linkspan.nei"
 name = "Not Enough Items (Link-Span)"
 version = "__VERSION__"
-api = ">=0.5.0 <0.6.0"
+api = ">=1.0.0 <2.0.0"
 # SDK v1 (D18): motor alargado; os itens do NEI usam a faixa de ids de mod 0xA0-0xEF, que o host só trata com o motor
 # alargado (botão C, save, randomizer).
 engine = "extended"
@@ -205,7 +205,7 @@ $demoManifest = @'
 id = "linkspan.nei-demo"
 name = "Not Enough Items Demo"
 version = "__VERSION__"
-api = ">=0.5.0 <0.6.0"
+api = ">=1.0.0 <2.0.0"
 # SDK v1 (D18): o add-on não pede o motor alargado; quem o liga é o linkspan.nei, do qual ele depende.
 engine = "upstream"
 entrypoint = "main.lua"
