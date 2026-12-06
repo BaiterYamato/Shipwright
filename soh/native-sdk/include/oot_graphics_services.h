@@ -5,6 +5,9 @@
 
 #include "oot_graphics_hooks.h"
 
+/* SDK v1 (D3): environment is EXPERIMENTAL (it takes play_state), as are
+ * snapshots and fog_box; materials and world_graph are STABLE. Levels:
+ * oot_api_levels.h. */
 #define LINKSPAN_OOT_ENVIRONMENT_SERVICE "linkspan.oot.environment"
 #define LINKSPAN_OOT_SNAPSHOTS_SERVICE "linkspan.oot.snapshots"
 #define LINKSPAN_OOT_MATERIALS_SERVICE "linkspan.oot.materials"

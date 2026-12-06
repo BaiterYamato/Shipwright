@@ -8,7 +8,9 @@
  * that version. Callbacks run synchronously on the game thread. Pointer fields
  * are borrowed until the callback returns. The only exception is the display
  * list of a fragment, retained through ShipOotDisplayListRefV1 under the rule
- * in that struct. Layout sizes for x64 are fixed by tests/GraphicsContract*. */
+ * in that struct. Layout sizes for x64 are fixed by tests/GraphicsContract*.
+ * SDK v1 (D3): the three points below are EXPERIMENTAL, because their payloads
+ * carry play_state/actor/player pointers (levels: oot_api_levels.h). */
 #define LINKSPAN_OOT_HOOK_EFFECT "oot.graphics.effect"
 #define LINKSPAN_OOT_HOOK_EFFECT_VERSION 1u
 #define LINKSPAN_OOT_HOOK_LIMB_TRANSFORM "oot.player.limb_transform"

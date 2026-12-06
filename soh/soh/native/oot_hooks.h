@@ -60,6 +60,8 @@
 #define LINKSPAN_OOT_HOOK_LIGHT_POINT_COLOR "oot.light.point_color"
 /* v2 (CEL-004): o campo `light` identifica a luz. A v1, sem identidade, saiu antes do release. */
 #define LINKSPAN_OOT_HOOK_LIGHT_POINT_COLOR_VERSION 2u
+/* SDK v1 (D3): EXPERIMENTAL, the payload carries play_state/actor/light. Only the
+ * save.* and anchor.state points are STABLE; levels of every point: oot_api_levels.h. */
 #define LINKSPAN_OOT_HOOK_LIGHT_FAIRY "oot.light.fairy"
 #define LINKSPAN_OOT_HOOK_LIGHT_FAIRY_VERSION 1u
 /* v2: posições f32 (mundo amplo do OOT-CORE-007). A v1, com posições s16, saiu antes do release. */

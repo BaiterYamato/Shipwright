@@ -15,6 +15,12 @@ e ações nativas de pulo e rolamento. A v2 acrescenta eixos físicos, gatilho l
 a botão virtual, atalho nativo de Lente e máscaras e a posição dos botões C no
 HUD. O Lua chama funções privadas da DLL por
 `ship.native.call`; eventos usam a API Lua existente.
+
+Os níveis de estabilidade (estável, experimental, interno) de cada ponto de hook,
+serviço, membro do runtime e chave de manifesto, a API Lua 1.0 e a regra de
+depreciação estão em [sdk-api-levels.pt-BR.md](sdk-api-levels.pt-BR.md). O que o
+host muda sem mods está em [loader-fixes.pt-BR.md](loader-fixes.pt-BR.md).
+
 Os ponteiros ficam somente no código nativo e não devem ser retidos entre cenas
 ou frames. A tabela de serviço pode ser guardada até o shutdown; consulte novamente os
 ponteiros de gameplay em cada chamada. Fora de gameplay
@@ -793,8 +799,10 @@ de layout que `ExportSdk.cmake`/`LayoutId.cmake` medem no build: tamanho,
 alinhamento e offset de campo dos tipos da fronteira C (structs z64 de
 `soh/include`, contratos de `soh/soh/native`, `soh/native-sdk/include`,
 `shiplua/native`) e dos tipos do `libultraship` que eles alcançam. Caminho,
-versão do compilador e comentários **não** alteram o id, nem mudanças internas em
-`soh/src` ou no restante de `soh/soh`; provider que declara outro
+fim de linha e comentários **não** alteram o id, nem mudanças internas em
+`soh/src` ou no restante de `soh/soh`. Só o MSVC da máquina de build do corte SDK v1
+foi medido: outro compilador ou outra versão dele pode dispor um tipo de outro jeito,
+e isso não foi testado. Provider que declara outro
 `host_layout_id` é desligado antes de a DLL carregar; providers que usam escape hatch ainda dependem do fingerprint
 exato do executável e de símbolos correspondentes. Já mudanças em structs z64 ou nos
 contratos de serviço alteram, e nesse caso recompile o provider contra o SDK

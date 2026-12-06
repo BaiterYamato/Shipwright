@@ -278,6 +278,16 @@ add_test(NAME linkspan_host_keep_generator
 add_test(NAME linkspan_host_keep_sync
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen-host-keep.py" --root "${CMAKE_SOURCE_DIR}" --check)
 
+# SDK v1 (SDK-V1-API, D3/D6/D7/D2): níveis estável/experimental/interno completos e coerentes entre headers e docs;
+# lista "Correções do loader" com as correções decididas.
+add_test(NAME linkspan_api_levels
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/test_api_levels.py"
+        --source "${CMAKE_SOURCE_DIR}")
+# SDK v1 (revisão I1): o teste do HOSTCLEAN dá o mesmo resultado com Mouse.cpp em LF ou CRLF.
+add_test(NAME oot_hostclean_eol_tests
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/soh/tests/test_hostclean.py"
+        --selftest-eol --source "${CMAKE_SOURCE_DIR}")
+
 # PLAYTEST-MCP-002: contagens/epoch sem ROM, no mesmo SDK do host.
 add_executable(oot_native_scene_query_tests
     "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/SceneQueryTests.cpp"

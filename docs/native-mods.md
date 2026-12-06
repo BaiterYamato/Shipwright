@@ -16,6 +16,11 @@ button, native Lens/mask shortcuts, and C-button positions in the HUD. Lua calls
 the DLL's private functions through `ship.native.call`; events use the existing
 Lua API.
 
+Stability levels (stable, experimental, internal) of every hook point, service,
+runtime member and manifest key, the Lua API 1.0 and the deprecation rule are in
+[sdk-api-levels.md](sdk-api-levels.md). What the host changes without mods is in
+[loader-fixes.md](loader-fixes.md).
+
 Pointers stay in native code and must not be retained across scenes or frames.
 You may retain a service table until shutdown; query gameplay pointers again on
 each call. Outside gameplay, player and scene pointers are null. Use the game
@@ -774,8 +779,10 @@ sizes. `LINKSPAN_OOT_LAYOUT_ID` (SDK v1) is the SHA-256 of the layout table that
 `ExportSdk.cmake`/`LayoutId.cmake` measure at build time: sizes, alignment and
 field offsets of the C boundary types (z64 structs in `soh/include`, service
 contracts in `soh/soh/native`, `soh/native-sdk/include`, `shiplua/native`) and
-of the libultraship types they reach. Paths, compiler version and comments do not
+of the libultraship types they reach. Paths, line endings and comments do not
 change it; internal changes in `soh/src` or the rest of `soh/soh` do not either.
+Only the MSVC on the build machine of the SDK v1 cut was measured: another compiler
+or another compiler version may lay out a type differently, and that was not tested.
 A provider declaring a different `host_layout_id` is disabled before its DLL loads. Providers
 using the escape hatch still depend on exact executable fingerprint and matching
 symbols. Changes to z64 structs or service contracts change the layout; rebuild
