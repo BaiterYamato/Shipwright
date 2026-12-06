@@ -4,6 +4,7 @@
 
 #include "gameplaystats.h"
 #include "soh/SaveManager.h"
+#include "soh/unbound/SaveWideFields.h"
 #include "soh/cvar_prefixes.h"
 #include "soh/SohGui/UIWidgets.hpp"
 #include "soh/SohGui/SohGui.hpp"
@@ -352,7 +353,9 @@ void SaveStats(const SaveContext& saveContext, int sectionID, bool fullSave) {
                 saveContext.ship.stats.sceneTimestamps[i].room != 254) {
                 SaveManager::Instance->SaveStruct("", [&]() {
                     SaveManager::Instance->SaveData("scene", saveContext.ship.stats.sceneTimestamps[i].scene);
-                    SaveManager::Instance->SaveData("room", saveContext.ship.stats.sceneTimestamps[i].room);
+                    // SOH [Link-Span] SDK-V1-SAVECOMPAT (D9): u8 do 9.3.0; o s16 fica em linkspanWide.
+                    SaveManager::Instance->SaveData(
+                        "room", LinkSpanSaveWide::NarrowU8(saveContext.ship.stats.sceneTimestamps[i].room));
                     SaveManager::Instance->SaveData("sceneTime", saveContext.ship.stats.sceneTimestamps[i].sceneTime);
                     SaveManager::Instance->SaveData("roomTime", saveContext.ship.stats.sceneTimestamps[i].roomTime);
                     SaveManager::Instance->SaveData("isRoom", saveContext.ship.stats.sceneTimestamps[i].isRoom);

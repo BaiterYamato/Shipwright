@@ -291,3 +291,16 @@ add_test(NAME oot_native_scene_query_tests COMMAND oot_native_scene_query_tests)
 if(TARGET oot_layout_id)
     add_dependencies(oot_native_scene_query_tests oot_layout_id)
 endif()
+
+# SDK-V1-SAVECOMPAT (D9): save no formato do 9.3.0, seção larga e item de mod fora de "base", sem jogo.
+add_executable(oot_save_compat_tests
+    "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/SaveCompatTests.cpp"
+    "${CMAKE_SOURCE_DIR}/soh/soh/unbound/SaveWideFields.cpp")
+target_include_directories(oot_save_compat_tests PRIVATE "$<TARGET_PROPERTY:soh,INCLUDE_DIRECTORIES>")
+target_compile_definitions(oot_save_compat_tests PRIVATE "$<TARGET_PROPERTY:soh,COMPILE_DEFINITIONS>")
+target_link_libraries(oot_save_compat_tests PRIVATE shiplua)
+if(MSVC)
+    set_property(TARGET oot_save_compat_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+add_test(NAME oot_save_compat_tests
+    COMMAND oot_save_compat_tests "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/save-compat")
