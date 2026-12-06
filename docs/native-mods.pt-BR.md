@@ -189,18 +189,25 @@ Esta fatia ainda não conecta o resultado a uma scene factory do
 cena/sala e o adapter que materializa o recurso pertencem aos recortes
 seguintes do Unbound.
 
+### Separação `mods/` vs `resourcepacks/` (HOST-SLIM-002 A3 / Decisão D7)
+
+Na raiz do executável existem duas pastas criadas automaticamente na inicialização:
+
+- **`mods/`** — exclusiva para mods Link-Span (`.shipmod` ou pastas contendo `manifest.toml`). Archives `.o2r`/`.otr` colocados dentro de `mods/<pasta>/assets/` ficam privados ao mod sob `mod/<stem>/` (com aliases de `objects/` e `textures/` em caminhos livres) e só sobem para a raiz do VFS se promovidos no hook `oot.mods.archives`.
+- **`resourcepacks/`** — pasta dos asset packs tradicionais (`.o2r`, `.otr`, `.ootrs` soltos), montados na raiz do VFS. Novos packs entram em ordem alfabética (respeitando depois a ordenação salva na UI em `gSettings.EnabledMods`).
+- **Motor estendido (`gLinkSpanEngineExtended`):** apenas um **mod Link-Span carregado** (`loadedIds` não vazio) ativa o motor estendido. Resource packs em `resourcepacks/`, ferramentas (`--linkspan-tool`) e `.o2r`/`.otr` soltos em `mods/` **nunca** ligam o motor estendido — sem mods Link-Span, o jogo mantém o comportamento do upstream.
+- **Compatibilidade de transição:** `.o2r`/`.otr`/`.ootrs` soltos ainda deixados em `mods/` continuam sendo montados na raiz do VFS. Quando dois archives `.o2r` ou `.otr` têm o mesmo nome, vale a cópia de `resourcepacks/`. O log e o menu de Mods orientam a mover os packs legados para `resourcepacks/`.
+
 ### Camadas Unbound (HOST-SLIM-001 F4)
 
-No boot, o host monta todo `.o2r`/`.otr` de `mods/` e `mods/<pasta>/assets/` de forma privada sob
+No boot, o host monta todo `.o2r`/`.otr` de `mods/<pasta>/assets/` (de pastas com `manifest.toml`) de forma privada sob
 `mod/<stem>/` (`<stem>` é o nome do arquivo sem a extensão). Entradas de `objects/` e `textures/`
 também ganham aliases nos caminhos originais quando esses caminhos estão livres.
 
 Depois da carga dos mods, archives de pastas cujo mod não carregou saem do VFS e ficam fora do hook
 OBSERVE `oot.mods.archives`, com o log
-`ShipLua: '<archive>' fora de oot.mods.archives e desmontado: ...`.
-Um alias que ocuparam no boot não passa a outro archive: essa limitação conhecida já valia para
-qualquer archive de pasta de mod antes da F4. O hook lista os archives aceitos na ordem de montagem:
-os soltos em `mods/` e os de mods carregados.
+`ShipLua: '<archive>' fora de oot.mods.archives: o mod da pasta '...' não carregou`.
+O hook lista os archives aceitos na ordem de montagem (vindos de mods carregados).
 
 Durante o despacho do hook, `mount_archive` de `linkspan.oot.resources` promove um archive dessa lista:
 monta primeiro na raiz do VFS e depois remove a montagem privada (`mod/<stem>/` e seus aliases), com o log

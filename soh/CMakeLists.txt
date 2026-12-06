@@ -254,16 +254,21 @@ add_executable(oot_mod_asset_alias_tests
     soh/modassets/ModAssetArchive.cpp
     soh/modassets/ModAssetAliasPlan.cpp
 )
+add_library(oot_mod_asset_shutdown_fixture MODULE tests/ModAssetAliasTests.cpp)
+target_compile_definitions(oot_mod_asset_shutdown_fixture PRIVATE OOT_MOD_ASSET_SHUTDOWN_FIXTURE=1)
+target_include_directories(oot_mod_asset_shutdown_fixture PRIVATE "${LINKSPAN_SDK_SOURCE_DIR}/include")
+add_dependencies(oot_mod_asset_alias_tests oot_mod_asset_shutdown_fixture)
 target_include_directories(oot_mod_asset_alias_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 find_package(libzip REQUIRED)
-target_link_libraries(oot_mod_asset_alias_tests PRIVATE libultraship libzip::zip)
+target_link_libraries(oot_mod_asset_alias_tests PRIVATE libultraship libzip::zip shiplua)
 target_compile_features(oot_mod_asset_alias_tests PRIVATE cxx_std_20)
 if(MSVC)
     set_property(TARGET oot_mod_asset_alias_tests PROPERTY
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     target_compile_options(oot_mod_asset_alias_tests PRIVATE /EHsc)
 endif()
-add_test(NAME oot_mod_asset_alias_tests COMMAND oot_mod_asset_alias_tests)
+add_test(NAME oot_mod_asset_alias_tests COMMAND oot_mod_asset_alias_tests
+    $<TARGET_FILE:oot_mod_asset_shutdown_fixture>)
 set_tests_properties(oot_mod_asset_alias_tests PROPERTIES TIMEOUT 30)
 
 add_executable(oot_actor_provider_tests
@@ -328,6 +333,38 @@ if(MSVC)
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 add_test(NAME oot_vanilla_mode_tests COMMAND oot_vanilla_mode_tests)
+
+# HOST-SLIM-002 A2: contrato gráfico V1 (soh/native/OotNativeGraphics.cpp) contra um registro de hooks real, sem o
+# jogo: dono pelo nonce, acquire no boot, unload durante render, snapshots, materials, grafo, caixa e faixas de tick.
+# Compile the actual game function in isolation; the rest of sys_matrix.c depends on the full game.
+set(oot_matrix_source "${CMAKE_CURRENT_SOURCE_DIR}/src/code/sys_matrix.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${oot_matrix_source}")
+file(READ "${oot_matrix_source}" oot_matrix_text)
+string(REGEX MATCH "void Matrix_MultVec3fExt\\([^}]*\\}" oot_matrix_function "${oot_matrix_text}")
+if(NOT oot_matrix_function)
+    message(FATAL_ERROR "Matrix_MultVec3fExt nao encontrada em sys_matrix.c")
+endif()
+set(oot_matrix_fixture "${CMAKE_CURRENT_BINARY_DIR}/graphics_matrix_fixture.c")
+file(WRITE "${oot_matrix_fixture}" "#include \"global.h\"\n${oot_matrix_function}\n")
+add_executable(oot_graphics_services_tests
+    native-sdk/tests/GraphicsServicesTests.cpp
+    soh/native/OotNativeGraphics.cpp
+    "${oot_matrix_fixture}"
+)
+target_include_directories(oot_graphics_services_tests PRIVATE
+    "$<TARGET_PROPERTY:soh,INCLUDE_DIRECTORIES>"
+    ${CMAKE_CURRENT_SOURCE_DIR}/soh/native)
+target_compile_definitions(oot_graphics_services_tests PRIVATE "$<TARGET_PROPERTY:soh,COMPILE_DEFINITIONS>")
+target_link_libraries(oot_graphics_services_tests PRIVATE shiplua)
+if(MSVC)
+    set_property(TARGET oot_graphics_services_tests PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+add_library(oot_graphics_fail_init_fixture SHARED native-sdk/tests/GraphicsFailInitFixture.c)
+target_include_directories(oot_graphics_fail_init_fixture PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/native-sdk/include ${LINKSPAN_SDK_SOURCE_DIR}/include)
+add_dependencies(oot_graphics_services_tests oot_graphics_fail_init_fixture)
+add_test(NAME oot_graphics_services_tests COMMAND oot_graphics_services_tests $<TARGET_FILE:oot_graphics_fail_init_fixture>)
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
 use_props(${PROJECT_NAME} "${CMAKE_CONFIGURATION_TYPES}" "${DEFAULT_CXX_PROPS}")

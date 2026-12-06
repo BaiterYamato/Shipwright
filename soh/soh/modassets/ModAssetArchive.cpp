@@ -1,5 +1,8 @@
 #include "ModAssetArchive.h"
+#include "soh/Enhancements/AssetPackDiscovery.h"
+#include "ship/resource/ResourceManager.h"
 #include "ship/resource/archive/O2rArchive.h"
+#include "shiplua/host/ModHost.h"
 #include "spdlog/spdlog.h"
 #include <stdexcept>
 #include <utility>
@@ -64,5 +67,57 @@ const Hashes& ModAssetArchive::Aliases() const {
 }
 const std::string& ModAssetArchive::Prefix() const {
     return mPrefix;
+}
+
+std::shared_ptr<Ship::Archive> MountModAssetArchive(Ship::ArchiveManager& manager, const std::filesystem::path& path,
+                                                    const std::string& prefix, bool allowRenderAliases) {
+    Hashes reserved;
+    if (allowRenderAliases) {
+        const auto mounted = manager.GetArchives();
+        for (const auto& archive : *mounted) {
+            for (const auto& [hash, name] : *archive->ListFiles())
+                reserved.insert(hash);
+        }
+    }
+    auto archive = std::make_shared<ModAssetArchive>(path.string(), prefix, std::move(reserved), !allowRenderAliases);
+    archive->Load();
+    return archive->IsLoaded() ? manager.AddArchive(archive) : nullptr;
+}
+
+bool RemoveMountedArchive(Ship::ResourceManager& manager, Ship::ArchiveManager& archives,
+                          const std::shared_ptr<Ship::Archive>& archive) {
+    const auto files = *archive->ListFiles();
+    if (archives.RemoveArchive(archive) != 1)
+        return false;
+    for (const auto& [hash, path] : files)
+        manager.UnloadResource(path);
+    return true;
+}
+
+std::size_t MountLoadedPackageAssets(Ship::ArchiveManager& manager, const std::filesystem::path& cacheRoot,
+                                     const ShipLua::ModLoadReport& report, Archives& privateArchives) {
+    const auto previousCount = privateArchives.size();
+    for (const auto& entry :
+         SohAssetPacks::DiscoverLoadedPackageArchives(cacheRoot, report.loadedIds, report.loadedDirectories)) {
+        const std::string prefix = "mod/" + entry.archivePath.stem().string() + "/";
+        if (auto mounted = MountModAssetArchive(manager, entry.archivePath, prefix, false)) {
+            SPDLOG_INFO("ShipLua montou assets privados de '{}' sob '{}'", entry.modId, prefix);
+            privateArchives.push_back(std::move(mounted));
+        } else {
+            SPDLOG_WARN("ShipLua nao conseguiu montar '{}'", entry.archivePath.string());
+        }
+    }
+    return privateArchives.size() - previousCount;
+}
+
+void UnloadMods(Ship::ResourceManager* manager, Archives& privateArchives, std::unique_ptr<ShipLua::ModHost>& modHost) {
+    const auto archives = manager ? manager->GetArchiveManager() : nullptr;
+    if (archives) {
+        for (auto it = privateArchives.rbegin(); it != privateArchives.rend(); ++it)
+            RemoveMountedArchive(*manager, *archives, *it);
+    }
+    // Solta os archives do host antes que ModHost feche os providers e limpe os pacotes extraídos no Windows.
+    privateArchives.clear();
+    modHost.reset();
 }
 } // namespace SohModAssets

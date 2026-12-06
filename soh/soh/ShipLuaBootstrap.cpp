@@ -21,6 +21,7 @@
 #include "OotHotkeyRegistry.h"
 #include "OotWorldAdapter.h"
 #include "SohGui/SohMenuModRegistry.h"
+#include "soh/Enhancements/AssetPackDiscovery.h"
 #include "soh/Enhancements/item-tables/ItemTableTypes.h"
 #include "soh/Enhancements/item-tables/ItemTableManager.h"
 #include "soh/SaveManager.h"
@@ -210,9 +211,8 @@ std::map<uint64_t, std::shared_ptr<Ship::Archive>> gNativeResourceArchives;
 uint64_t gNextNativeResourceArchive = 1;
 // Archives de mod que o host montou com prefixo (mod/<nome>/) no boot e que continuam no VFS.
 std::vector<std::shared_ptr<Ship::Archive>> gPrivateModArchives;
-// Verdadeiro durante o despacho do oot.mods.archives: o mount_archive de um archive da lista ali promove o archive
-// (sai a montagem privada). Fora do despacho o mount_archive só acrescenta, como antes da F4.
-bool gPromotingModArchives = false;
+// Durante o hook, s? os caminhos anunciados podem trocar a montagem privada pela montagem na raiz.
+const std::vector<ShipLuaHost::OotModArchive>* gPromotableModArchives = nullptr;
 
 std::shared_ptr<Ship::ResourceManager> NativeResourceManager() {
     auto* context = Ship::Context::GetRawInstance();
@@ -231,12 +231,8 @@ bool RetirePrivateModArchive(const std::filesystem::path& path) {
         std::error_code error;
         if (!std::filesystem::equivalent((*it)->GetPath(), path, error))
             continue;
-        const auto files = *(*it)->ListFiles();
-        archives->RemoveArchive(*it);
-        for (const auto& [hash, file] : files) {
-            (void)hash;
-            manager->UnloadResource(file);
-        }
+        if (!SohModAssets::RemoveMountedArchive(*manager, *archives, *it))
+            return false;
         gPrivateModArchives.erase(it);
         return true;
     }
@@ -323,7 +319,13 @@ ShipNativeStatus NativeMountResourceArchive(const char* archivePath, uint64_t* h
     }
     // Promovido no oot.mods.archives, o archive deixa de valer sob mod/<nome>/ (as camadas do Unbound eram montadas só
     // na raiz até a F4). Só depois da raiz montada: se ela falhar, a privada continua.
-    if (gPromotingModArchives && RetirePrivateModArchive(absolute))
+    const bool canPromote =
+        gPromotableModArchives &&
+        std::any_of(gPromotableModArchives->begin(), gPromotableModArchives->end(), [&](const auto& candidate) {
+            std::error_code equivalentError;
+            return std::filesystem::equivalent(candidate.path, absolute, equivalentError);
+        });
+    if (canPromote && RetirePrivateModArchive(absolute))
         SPDLOG_INFO("Link-Span trocou a montagem privada de '{}' pela montagem na raiz", absolute.string());
     const uint64_t next = gNextNativeResourceArchive++;
     if (!next)
@@ -398,13 +400,8 @@ ShipNativeStatus NativeUnmountResourceArchive(uint64_t handle) {
     const auto archives = manager ? manager->GetArchiveManager() : nullptr;
     if (!archives)
         return SHIP_NATIVE_UNSUPPORTED;
-    const auto files = *mounted->ListFiles();
-    if (archives->RemoveArchive(mounted) != 1)
+    if (!SohModAssets::RemoveMountedArchive(*manager, *archives, mounted))
         return SHIP_NATIVE_FAILURE;
-    for (const auto& [hash, path] : files) {
-        (void)hash;
-        manager->UnloadResource(path);
-    }
     SPDLOG_INFO("Link-Span desmontou archive {} de '{}'", handle, mounted->GetPath());
     gNativeResourceArchives.erase(entry);
     return SHIP_NATIVE_OK;
@@ -489,8 +486,8 @@ void ClearNativeResourceArchives() {
         (void)archive;
         handles.push_back(handle);
     }
-    for (const auto handle : handles)
-        NativeUnmountResourceArchive(handle);
+    for (auto it = handles.rbegin(); it != handles.rend(); ++it)
+        NativeUnmountResourceArchive(*it);
     gNativeResourceArchives.clear();
 }
 
@@ -3854,110 +3851,51 @@ struct ModArchiveCandidate {
 };
 std::vector<ModArchiveCandidate> gModArchiveCandidates;
 
-// Archives de assets ficam sob "mod/<nome>/", sem colidir com o jogo. Quem precisa de um deles com os caminhos
-// originais (as camadas do framework Unbound) monta na raiz pelo oot.mods.archives, depois dos providers
-// (HOST-SLIM-001 F4, RFC 0029). Devolve se havia .o2r/.otr solto em mods/ (sem pasta de mod), montado ou não: o
-// upstream também o lê na raiz.
-bool MountModAssetArchives() {
+// Archives internos de mods Link-Span (mods/<mod>/assets/*.o2r|.otr) ficam sob "mod/<nome>/", sem colidir com o
+// jogo. Quem precisa de um deles nos caminhos originais (camadas do framework Unbound) promove na raiz pelo
+// oot.mods.archives, depois dos providers (HOST-SLIM-001 F4, RFC 0029). Pacotes .o2r/.otr soltos pertencem a
+// resourcepacks/ (ou transicao em mods/ via mod_menu.cpp) e nao passam por aqui nem ligam o motor estendido.
+void MountModAssetArchives() {
     gModArchiveCandidates.clear();
     gPrivateModArchives.clear();
     Ship::Context* shipContext = Ship::Context::GetRawInstance();
     if (shipContext == nullptr || shipContext->GetResourceManager() == nullptr) {
-        return false;
+        return;
     }
     const auto archiveManager = shipContext->GetResourceManager()->GetArchiveManager();
     if (archiveManager == nullptr) {
-        return false;
+        return;
     }
 
-    std::error_code ec;
     const std::filesystem::path modsRoot =
         Ship::Context::GetPathRelativeToAppDirectory("mods", Ship::Context::GetRawInstance()->GetShortName());
-    if (!std::filesystem::is_directory(modsRoot, ec)) {
-        return false;
-    }
-
-    std::vector<std::filesystem::path> archives;
-    std::map<std::filesystem::path, std::filesystem::path> archiveModDirectory;
-    bool looseArchive = false;
-    for (const auto& entry : std::filesystem::directory_iterator(modsRoot, ec)) {
-        if (entry.is_regular_file()) {
-            const std::string extension = entry.path().extension().string();
-            if (extension == ".o2r" || extension == ".otr") {
-                archives.push_back(entry.path());
-                looseArchive = true;
-            }
-        } else if (entry.is_directory()) {
-            const std::filesystem::path assetsDir = entry.path() / "assets";
-            if (!std::filesystem::is_directory(assetsDir, ec)) {
-                continue;
-            }
-            for (const auto& asset : std::filesystem::directory_iterator(assetsDir, ec)) {
-                const std::string extension = asset.path().extension().string();
-                if (asset.is_regular_file() && (extension == ".o2r" || extension == ".otr")) {
-                    archives.push_back(asset.path());
-                    archiveModDirectory[asset.path()] = entry.path();
-                }
-            }
-        }
+    const auto archives = SohAssetPacks::DiscoverPrivateArchives(modsRoot);
+    if (archives.empty()) {
+        return;
     }
 
     std::size_t mounted = 0;
-    std::sort(archives.begin(), archives.end());
-    for (const std::filesystem::path& archivePath : archives) {
-        const auto ownerEntry = archiveModDirectory.find(archivePath);
-        gModArchiveCandidates.push_back(
-            { archivePath,
-              ownerEntry == archiveModDirectory.end() ? std::filesystem::path{} : ownerEntry->second,
-              {} });
-        const std::string id = archivePath.stem().string();
-        SohModAssets::Hashes reserved;
-        // O vetor de GetArchives() vive só no shared_ptr: segurá-lo antes do laço (o range-for não estende a vida do
-        // temporário antes do C++23).
-        const auto mountedArchives = archiveManager->GetArchives();
-        for (const auto& existing : *mountedArchives)
-            for (const auto& [hash, name] : *existing->ListFiles())
-                reserved.insert(hash);
-        const auto modArchive = std::make_shared<SohModAssets::ModAssetArchive>(archivePath.string(), "mod/" + id + "/",
-                                                                                std::move(reserved));
-        modArchive->Load();
-        const auto mountedArchive = modArchive->IsLoaded() ? archiveManager->AddArchive(modArchive) : nullptr;
-        if (mountedArchive) {
+    for (const auto& [archivePath, modDir] : archives) {
+        const std::string prefix = "mod/" + archivePath.stem().string() + "/";
+        const auto archive = SohModAssets::MountModAssetArchive(*archiveManager, archivePath, prefix, true);
+        gModArchiveCandidates.push_back({ archivePath, modDir, archive ? prefix : std::string{}, archive });
+        if (archive) {
             ++mounted;
-            SPDLOG_INFO("ShipLua montou assets do mod '{}' sob 'mod/{}/': {}", id, id, archivePath.string());
-            gModArchiveCandidates.back().privatePrefix = "mod/" + id + "/";
-            gPrivateModArchives.push_back(mountedArchive);
-            gModArchiveCandidates.back().privateArchive = mountedArchive;
+            gPrivateModArchives.push_back(archive);
+            SPDLOG_INFO("ShipLua montou assets de '{}' sob '{}'", archivePath.string(), prefix);
         } else {
-            SPDLOG_WARN("ShipLua n\xC3\xA3o conseguiu montar os assets de mod '{}'", archivePath.string());
+            SPDLOG_WARN("ShipLua nao conseguiu montar '{}'", archivePath.string());
         }
     }
     if (mounted > 0) {
         SPDLOG_INFO("ShipLua: {} pacote(s) de assets de mod montado(s)", mounted);
     }
-    return looseArchive;
 }
 
-// SOH [Link-Span] OOT-VANILLA-001: sem mod no boot, o jogo volta ao comportamento do upstream nos pontos que o
-// substrato Unbound alargou. Travada no Initialize, antes do Heaps_Alloc (main.c chama InitOTR primeiro), e nunca
-// desliga na sessão: o que foi alocado no tamanho alargado continua assim.
-bool HasModArchive() {
-    const auto manager = NativeResourceManager();
-    const auto archiveManager = manager ? manager->GetArchiveManager() : nullptr;
-    const auto archives = archiveManager ? archiveManager->GetArchives() : nullptr;
-    if (!archives)
-        return false;
-    for (const auto& archive : *archives) {
-        if (!archive)
-            continue;
-        for (const auto& part : std::filesystem::path(archive->GetPath())) {
-            if (part == "mods")
-                return true;
-        }
-    }
-    return false;
-}
-
+// SOH [Link-Span] OOT-VANILLA-001 + HOST-SLIM-002 A3 (Decisao D7): sem mod Link-Span carregado no boot, o jogo
+// permanece no comportamento do upstream nos pontos que o substrato Unbound alargou. Travada no Initialize, antes do
+// Heaps_Alloc (main.c chama InitOTR primeiro), e nunca desliga na sessão: o que foi alocado no tamanho alargado
+// continua assim.
 void SetEngineExtended(bool extended) {
     gLinkSpanEngineExtended = extended ? 1 : 0;
     // A matriz de interpolação do renderizador segue a mesma chave que o guMtxF2L (gu_pc.c).
@@ -3997,8 +3935,7 @@ void LoadModsAndDispatchReady(const ShipLua::LuaApiHostContext& context) {
                      loaded.message);
         return;
     }
-    if (!loaded.value->loadedIds.empty())
-        SetEngineExtended(true);
+    SetEngineExtended(SohAssetPacks::ShouldEnableExtendedEngine(loaded.value->loadedIds.size()));
     // Ferramentas do SDK (RFC 0032) ficam fora de loadedIds: não ligam o motor alargado nem entram no menu.
     for (const auto& toolId : loaded.value->toolIds)
         SPDLOG_INFO("ShipLua carregou a ferramenta '{}'", toolId);
@@ -4097,16 +4034,20 @@ void LoadModsAndDispatchReady(const ShipLua::LuaApiHostContext& context) {
             }
         }
     }
+    // Pacotes extra?dos entram apenas no VFS privado. A lista do hook continua restrita a origens soltas.
+    if (const auto manager = NativeResourceManager()) {
+        if (const auto archives = manager->GetArchiveManager())
+            SohModAssets::MountLoadedPackageAssets(*archives, cacheRoot, *loaded.value, gPrivateModArchives);
+    }
     if (ShipLuaHost::HasOotHooks(ShipLuaHost::GetOotHookPoints().modsArchives)) {
-        // Uma exceção no despacho não deixa a promoção ligada para os mount_archive seguintes.
         struct PromotionWindow {
-            PromotionWindow() {
-                gPromotingModArchives = true;
+            explicit PromotionWindow(const std::vector<ShipLuaHost::OotModArchive>& candidates) {
+                gPromotableModArchives = &candidates;
             }
             ~PromotionWindow() {
-                gPromotingModArchives = false;
+                gPromotableModArchives = nullptr;
             }
-        } window;
+        } window(acceptedArchives);
         ShipLuaHost::DispatchOotModArchives(acceptedArchives);
     }
     gModArchiveCandidates.clear();
@@ -4170,8 +4111,8 @@ void Initialize() {
         SPDLOG_WARN("ShipLua j\xC3\xA1 foi inicializado");
         return;
     }
-    // Pacote .o2r/.otr do SoH em mods/ também conta como mod.
-    SetEngineExtended(HasModArchive());
+    // HOST-SLIM-002 A3 (Decisao D7): comeca no modo upstream; so liga se um mod Link-Span carregar.
+    SetEngineExtended(false);
 
     gHotkeys = std::make_shared<OotHotkeyRegistry>();
     gMenuRegistry = std::make_shared<SohGui::SohMenuModRegistry>();
@@ -4602,13 +4543,12 @@ void Initialize() {
     SPDLOG_INFO("Link-Span: providers nativos (ABI {}.{}) e core extensions ativos; serviços linkspan.oot.*; "
                 "pacotes ZIP/SHIPMOD",
                 SHIP_NATIVE_ABI_MAJOR, SHIP_NATIVE_ABI_MINOR);
-    // Pacote solto em mods/ conta como mod (OOT-VANILLA-001). No SoH 9.3.0 o upstream só lê esses archives na raiz
-    // depois do ShipLua, e o HasModArchive() do começo não os vê: sem isto um .o2r solto sem mod Link-Span travava o
-    // motor do upstream (gate de capability do RC11). Ainda antes do Heaps_Alloc.
-    if (MountModAssetArchives())
-        SetEngineExtended(true);
+    // HOST-SLIM-002 A3 (Decisao D7): MountModAssetArchives monta apenas assets internos de mods Link-Span
+    // (mods/<mod>/assets/) sob mod/<stem>/ e nao liga o motor estendido. O gate fica em LoadModsAndDispatchReady.
+    MountModAssetArchives();
     LoadModsAndDispatchReady(context);
-    SPDLOG_INFO("Link-Span: motor {}", gLinkSpanEngineExtended ? "alargado (ha mod)" : "do upstream (sem mods)");
+    SPDLOG_INFO("Link-Span: motor {}", gLinkSpanEngineExtended ? "alargado (ha mod Link-Span)"
+                                                               : "do upstream (sem mod Link-Span)");
     SPDLOG_INFO("ShipLua inicializado");
 }
 
@@ -4628,7 +4568,9 @@ void Shutdown() {
             SPDLOG_ERROR("ShipLua failed to shut down the OoT actor provider: {}", cleaned.message);
         }
     }
-    gModHost.reset();
+    gModArchiveCandidates.clear();
+    // Os providers ainda podem usar seus pr?prios handles no shutdown. O fallback roda depois deles.
+    SohModAssets::UnloadMods(NativeResourceManager().get(), gPrivateModArchives, gModHost);
     ResetOotNativeRegistry();
     ResetOotNativeScenes();
     ResetOotHooks();

@@ -185,18 +185,25 @@ factory. `null`, `$replace`, `$order`, scene/room factories and the resource
 materialization adapter belonged to later Unbound slices. The current resources
 v3 bridge is described below.
 
+### `mods/` vs `resourcepacks/` separation (HOST-SLIM-002 A3 / Decision D7)
+
+Two folders are created automatically beside the executable at startup:
+
+- **`mods/`** — reserved for Link-Span mods (`.shipmod` packages or folders containing `manifest.toml`). `.o2r`/`.otr` archives inside `mods/<folder>/assets/` stay private to the mod under `mod/<stem>/` (with `objects/` and `textures/` aliases where free) and are promoted to the VFS root only via the `oot.mods.archives` hook.
+- **`resourcepacks/`** — folder for traditional loose asset packs (`.o2r`, `.otr`, `.ootrs`), mounted at the VFS root. Newly discovered packs are ordered alphabetically (and then follow the order saved in `gSettings.EnabledMods` via the Mods menu).
+- **Extended engine gate (`gLinkSpanEngineExtended`):** only a **loaded Link-Span mod** (non-empty `loadedIds`) enables the extended engine. Resource packs in `resourcepacks/`, SDK tools (`--linkspan-tool`), and loose `.o2r`/`.otr` files left in `mods/` **never** enable the extended engine — without Link-Span mods, the game stays in upstream behavior.
+- **Transition compatibility:** loose `.o2r`/`.otr`/`.ootrs` files left directly in `mods/` are still mounted at the VFS root (with `resourcepacks/` taking precedence on name collisions), and emit both a `SPDLOG_WARN` log message and a visible warning in the Mods menu advising users to move them to `resourcepacks/`.
+
 ### Unbound layers (HOST-SLIM-001 F4)
 
-At boot, the host mounts every `.o2r`/`.otr` in `mods/` and `mods/<folder>/assets/` privately under
+At boot, the host mounts every `.o2r`/`.otr` in `mods/<folder>/assets/` (for folders with `manifest.toml`) privately under
 `mod/<stem>/` (`<stem>` is the filename without its extension). Entries in `objects/` and `textures/`
 also get aliases at their original paths when those paths are free.
 
 After mods load, archives from mod folders whose mod did not load are removed from the VFS and excluded
 from the OBSERVE hook `oot.mods.archives`, with the log
-`ShipLua: '<archive>' fora de oot.mods.archives e desmontado: ...`.
-An alias they occupied at boot is not reassigned to another archive: this known limitation already
-applied to all mod-folder archives before F4. The hook lists accepted archives in mounting order:
-those directly in `mods/` and those from loaded mods.
+`ShipLua: '<archive>' fora de oot.mods.archives: o mod da pasta '...' não carregou`.
+The hook lists accepted archives from loaded mods in mounting order.
 
 During hook dispatch, `mount_archive` from `linkspan.oot.resources` promotes an archive on that list:
 it mounts at the VFS root first, then removes the private mount (`mod/<stem>/` and its aliases), logging

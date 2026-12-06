@@ -42,6 +42,11 @@ struct OotHookPoints {
     uint64_t modsArchives = 0;
     uint64_t actorDamage = 0;
     uint64_t inputPad = 0;
+    // HOST-SLIM-002 A2 (oot_graphics_hooks.h). graphicsOwnerProbe é interno: só identifica o dono no acquire.
+    uint64_t graphicsOwnerProbe = 0;
+    uint64_t graphicsEffect = 0;
+    uint64_t playerLimbTransform = 0;
+    uint64_t graphicsWorldDraw = 0;
 };
 void SetOotHookLogger(void (*logger)(const std::string& message));
 // Cria um registro novo com os pontos do host declarados. Chamar na thread do jogo.

@@ -1,17 +1,67 @@
+#include "shiplua/native/ship_native_abi.h"
+
+struct PackageLifecycleService {
+    void* user;
+    ShipNativeStatus(SHIP_NATIVE_CALL* ready)(void* user, uint64_t* handle);
+    void(SHIP_NATIVE_CALL* shutdown)(void* user, uint64_t handle);
+};
+
+#if defined(OOT_MOD_ASSET_SHUTDOWN_FIXTURE)
+namespace {
+struct ProviderState {
+    const PackageLifecycleService* service;
+    uint64_t handle = 0;
+};
+
+ShipNativeStatus SHIP_NATIVE_CALL CheckReady(void* instance, const char*, uint32_t, ShipNativeWriteFn write,
+                                             void* writer) {
+    auto& state = *static_cast<ProviderState*>(instance);
+    const auto status = state.service->ready(state.service->user, &state.handle);
+    return status == SHIP_NATIVE_OK ? write(writer, "ready", 5) : status;
+}
+
+ShipNativeStatus SHIP_NATIVE_CALL Init(const ShipNativeRuntime* runtime, void** instance) {
+    auto* service = static_cast<const PackageLifecycleService*>(
+        runtime->get_service(runtime->context, "test.package_lifecycle", 1, sizeof(PackageLifecycleService)));
+    if (!service)
+        return SHIP_NATIVE_UNSUPPORTED;
+    auto* state = new ProviderState{ service };
+    *instance = state;
+    return runtime->register_function(runtime->context, "check_ready", CheckReady, state);
+}
+
+void SHIP_NATIVE_CALL Shutdown(void* instance) {
+    auto* state = static_cast<ProviderState*>(instance);
+    if (state && state->handle)
+        state->service->shutdown(state->service->user, state->handle);
+    delete state;
+}
+} // namespace
+
+extern "C" SHIP_NATIVE_EXPORT const ShipNativeDescriptor* SHIP_NATIVE_CALL ShipNative_Query() {
+    static const ShipNativeDescriptor descriptor = { sizeof(ShipNativeDescriptor), SHIP_NATIVE_ABI_MAJOR, 0, Init,
+                                                     Shutdown };
+    return &descriptor;
+}
+#else
 // HOST-SLIM-001 F4: regressão sem jogo; erros continuam ativos em Release (sem assert/NDEBUG).
+#include "soh/Enhancements/AssetPackDiscovery.h"
 #include "soh/modassets/ModAssetAliasPlan.h"
 #include "ship/resource/ResourceManager.h"
 #include "ship/resource/ResourceFactory.h"
 #include "ship/utils/StrHash64.h"
+#include "shiplua/host/ModHost.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <fstream>
 #include <future>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <zip.h>
 
 namespace {
 using namespace SohModAssets;
@@ -394,9 +444,272 @@ void RetirementOnly() {
             "B perdeu alias ou nome privado");
     std::cout << "PASS: retirada sem redistribuicao invalida o cache de todos os owners\n";
 }
+
+void WriteAssetPack(const std::filesystem::path& path, const std::string& name, const std::string& content) {
+    auto* zip = zip_open(path.string().c_str(), ZIP_CREATE | ZIP_EXCL, nullptr);
+    Require(zip != nullptr, "criação do pack de teste");
+    auto* source = zip_source_buffer(zip, content.data(), content.size(), 0);
+    if (!source || zip_file_add(zip, name.c_str(), source, 0) < 0) {
+        if (source)
+            zip_source_free(source);
+        zip_discard(zip);
+        throw std::runtime_error("gravação do conteúdo do pack de teste");
+    }
+    if (zip_close(zip) != 0) {
+        zip_discard(zip);
+        throw std::runtime_error("fechamento do pack de teste");
+    }
+}
+
+void ResourcePackDiscoveryAndEngineGate() {
+    namespace fs = std::filesystem;
+    using namespace SohAssetPacks;
+    struct TestDirectory {
+        fs::path root = fs::current_path() /
+                        ("asset-packs-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        TestDirectory() {
+            Require(fs::create_directory(root), "criação da pasta de teste");
+        }
+        ~TestDirectory() {
+            std::error_code error;
+            fs::remove_all(root, error);
+        }
+    } test;
+    const auto packs = test.root / "resourcepacks";
+    const auto mods = test.root / "mods";
+    Require(Discover(packs, mods).archives.empty() && !ShouldEnableExtendedEngine(0), "modo upstream sem conteúdo");
+
+    fs::create_directory(packs);
+    WriteAssetPack(packs / "z.o2r", "assets/z", "pack z");
+    WriteAssetPack(packs / "a.O2R", "assets/a", "pack a");
+    const auto primary = Discover(packs, mods);
+    Require(primary.archives.size() == 2 && primary.archives[0].stem == "a" && primary.archives[1].stem == "z" &&
+                primary.legacyModsFiles.empty() && !ShouldEnableExtendedEngine(0),
+            "resourcepacks em ordem alfabética com motor vanilla");
+    Fixture f;
+    for (const auto& pack : primary.archives)
+        Require(f.manager->AddArchive(pack.path.string()) != nullptr, "montagem real de resource pack");
+    Require(Bytes(f.manager->LoadFile("assets/a")) == "pack a" && Bytes(f.manager->LoadFile("assets/z")) == "pack z",
+            "conteúdo dos packs disponível na raiz");
+
+    const auto modDir = mods / "exemplo";
+    fs::create_directories(modDir / "assets");
+    std::ofstream(modDir / "manifest.toml") << "# fixture\n";
+    WriteAssetPack(modDir / "assets" / "private.o2r", "assets/private", "privado");
+    WriteAssetPack(mods / "legacy.o2r", "assets/legacy", "legado");
+    WriteAssetPack(mods / "a.o2r", "assets/a", "duplicado legado");
+    const auto discovery = Discover(packs, mods);
+    Require(discovery.archives.size() == 3 && discovery.archives.back().path == mods / "legacy.o2r" &&
+                discovery.archives.front().path == packs / "a.O2R" &&
+                discovery.legacyModsFiles == std::vector<std::string>{ "a.o2r", "legacy.o2r" } &&
+                !ShouldEnableExtendedEngine(0),
+            "pack legado montável e diagnosticado, duplicata perde para resourcepacks e motor continua vanilla");
+    Require(f.manager->AddArchive(discovery.archives.back().path.string()) != nullptr &&
+                Bytes(f.manager->LoadFile("assets/legacy")) == "legado" && !f.manager->HasFile("assets/private"),
+            "pack legado disponível na raiz e asset privado fora da descoberta pública");
+    const auto privateArchives = DiscoverPrivateArchives(mods);
+    Require(privateArchives.size() == 1 && privateArchives.front().first == modDir / "assets" / "private.o2r" &&
+                privateArchives.front().second == modDir && ShouldEnableExtendedEngine(1),
+            "arquivo interno pertence ao mod e o gate liga após carregar o mod");
+    std::cout << "PASS: resourcepacks, fallback legado, arquivo privado e gate do motor\n";
+}
+
+void WriteZipEntries(const std::filesystem::path& path,
+                     const std::vector<std::pair<std::string, std::string>>& entries) {
+    auto* zip = zip_open(path.string().c_str(), ZIP_CREATE | ZIP_EXCL, nullptr);
+    Require(zip != nullptr, "criacao do zip de teste");
+    for (const auto& [name, content] : entries) {
+        auto* source = zip_source_buffer(zip, content.data(), content.size(), 0);
+        if (!source || zip_file_add(zip, name.c_str(), source, 0) < 0) {
+            if (source)
+                zip_source_free(source);
+            zip_discard(zip);
+            throw std::runtime_error("gravacao de entrada no zip de teste");
+        }
+    }
+    if (zip_close(zip) != 0) {
+        zip_discard(zip);
+        throw std::runtime_error("fechamento do zip de teste");
+    }
+}
+
+std::string ReadFixtureBytes(const std::filesystem::path& path) {
+    std::ifstream stream(path, std::ios::binary);
+    Require(stream.is_open(), "abertura do arquivo da fixture");
+    std::string bytes(std::istreambuf_iterator<char>{ stream }, {});
+    Require(!bytes.empty(), "arquivo da fixture nao vazio");
+    return bytes;
+}
+
+struct PackageLifecycleProbe final : PackageLifecycleService {
+    Fixture& fixture;
+    std::filesystem::path loadedDirectory;
+    std::map<uint64_t, std::shared_ptr<Ship::Archive>> nativeArchives;
+    bool readyCalled = false;
+    bool unmountedOnShutdown = false;
+
+    explicit PackageLifecycleProbe(Fixture& f) : PackageLifecycleService{ this, OnReady, OnShutdown }, fixture(f) {
+    }
+
+    static ShipNativeStatus SHIP_NATIVE_CALL OnReady(void* user, uint64_t* handle) {
+        auto& self = *static_cast<PackageLifecycleProbe*>(user);
+        auto& manager = *self.fixture.manager;
+        self.readyCalled = true;
+        if (Bytes(manager.LoadFile(kPrivateMetadata)) != "{\"ok\":true}" ||
+            Bytes(manager.LoadFile(kPrivateTexture)) != "PILOT" || manager.HasFile("unbound.json") ||
+            manager.HasFile("textures/pilot/diffuse"))
+            return SHIP_NATIVE_FAILURE;
+        const auto archive = manager.AddArchive((self.loadedDirectory / "provider-owned.o2r").generic_string());
+        if (!archive)
+            return SHIP_NATIVE_FAILURE;
+        *handle = 1;
+        self.nativeArchives.emplace(*handle, archive);
+        return SHIP_NATIVE_OK;
+    }
+
+    static void SHIP_NATIVE_CALL OnShutdown(void* user, uint64_t handle) {
+        auto& self = *static_cast<PackageLifecycleProbe*>(user);
+        auto& manager = *self.fixture.manager;
+        const auto entry = self.nativeArchives.find(handle);
+        if (entry == self.nativeArchives.end() || manager.HasFile(kPrivateMetadata) ||
+            !std::filesystem::exists(self.loadedDirectory))
+            return;
+        self.unmountedOnShutdown = RemoveMountedArchive(self.fixture.rm, manager, entry->second);
+        self.nativeArchives.erase(entry);
+    }
+
+    static constexpr auto kPrivateMetadata = "mod/linkspan.pilot_fixture/unbound.json";
+    static constexpr auto kPrivateTexture = "mod/linkspan.pilot_fixture/textures/pilot/diffuse";
+};
+
+void ShipmodExtractedPrivateAssetsLifecycle(const std::filesystem::path& providerLibrary) {
+    namespace fs = std::filesystem;
+    using namespace SohAssetPacks;
+    struct TestDirectory {
+        // O provedor nativo exige caminho físico; o diretório de build pode ser acessado por uma junção.
+        fs::path root =
+            fs::canonical(fs::current_path()) /
+            ("shipmod-assets-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        TestDirectory() {
+            Require(fs::create_directory(root), "criacao da pasta de teste shipmod");
+        }
+        ~TestDirectory() {
+            std::error_code error;
+            fs::remove_all(root, error);
+        }
+    } test;
+
+    const auto packs = test.root / "resourcepacks";
+    const auto mods = test.root / "mods";
+    const auto cacheRoot = mods / ".shiplua-cache";
+    const auto orphanDir = cacheRoot / ".shiplua-package-orphan";
+    fs::create_directories(packs);
+    fs::create_directories(orphanDir / "assets");
+    WriteAssetPack(orphanDir / "assets" / "orphan.o2r", "textures/orphan", "ORPHAN");
+
+    const auto prefix = "mod/linkspan.pilot_fixture/";
+    const auto privatePack = test.root / "private.o2r";
+    const auto ownedPack = test.root / "owned.o2r";
+    const auto rejectedPack = test.root / "rejected.o2r";
+    WriteZipEntries(privatePack, { { "textures/pilot/diffuse", "PILOT" }, { "unbound.json", "{\"ok\":true}" } });
+    WriteZipEntries(ownedPack, { { "provider/owned", "OWNED" } });
+    WriteZipEntries(rejectedPack, { { "textures/rejected", "REJECTED" } });
+    const auto manifest = [](std::string_view id) {
+        return "id='" + std::string(id) +
+               "'\nname='Asset fixture'\nversion='1.0.0'\n"
+               "api='>=0.5 <1.0'\nentrypoint='main.lua'\ngames=['oot']\n";
+    };
+
+    WriteZipEntries(mods / "pilot.shipmod",
+                    { { "manifest.toml", manifest("linkspan.pilot_fixture") +
+                                             "[provider]\nabi_version='1.0'\nwin64='provider.bin'\n"
+                                             "linux64='provider.bin'\nmacos='provider.bin'\n" },
+                      { "main.lua", R"lua(local ship = require("ship")
+assert(ship.native.has("check_ready"))
+ship.events.on("game.ready", function()
+    local result, err = ship.native.call("check_ready", "")
+    assert(result, err and err.message)
+end)
+)lua" },
+                      { "assets/linkspan.pilot_fixture.o2r", ReadFixtureBytes(privatePack) },
+                      { "provider-owned.o2r", ReadFixtureBytes(ownedPack) },
+                      { "provider.bin", ReadFixtureBytes(providerLibrary) } });
+    WriteZipEntries(mods / "reject.shipmod", { { "manifest.toml", manifest("linkspan.reject_fixture") },
+                                               { "main.lua", "error('rejected fixture')" },
+                                               { "assets/rejected.o2r", ReadFixtureBytes(rejectedPack) } });
+
+    const auto looseDir = mods / "loose_mod";
+    fs::create_directories(looseDir / "assets");
+    std::ofstream(looseDir / "manifest.toml") << manifest("linkspan.loose_mod");
+    std::ofstream(looseDir / "main.lua") << "local ship = require('ship')";
+    WriteAssetPack(looseDir / "assets" / "loose.o2r", "textures/loose/tex", "LOOSE");
+
+    const auto publicPacks = Discover(packs, mods);
+    Require(publicPacks.archives.empty() && publicPacks.legacyModsFiles.empty(),
+            "D7: .shipmod e cache fora da descoberta publica");
+    const auto looseArchives = DiscoverPrivateArchives(mods);
+    Require(looseArchives.size() == 1 && looseArchives.front().second == looseDir,
+            "pre-carga encontra apenas a pasta solta");
+
+    Fixture f;
+    auto& manager = *f.manager;
+    auto& privateArchives = f.privateArchives;
+    privateArchives.push_back(MountModAssetArchive(manager, looseArchives.front().first, "mod/loose/", true));
+    Require(privateArchives.back() != nullptr && Bytes(manager.LoadFile("textures/loose/tex")) == "LOOSE",
+            "pasta solta preserva alias");
+    PackageLifecycleProbe probe(f);
+    ShipLua::NativeProviderPolicy policy{};
+    policy.enabled = true;
+    policy.services = { { "test.package_lifecycle", 1, sizeof(PackageLifecycleService),
+                          static_cast<PackageLifecycleService*>(&probe) } };
+    ShipLua::LuaApiHostContext context{ "oot", "1.0.0", "0.1.0" };
+    auto host = std::make_unique<ShipLua::ModHost>(context, ShipLua::Logger{}, std::move(policy));
+    const auto loaded = host->LoadModsFromRoot(mods, cacheRoot);
+    if (!loaded.isOk())
+        throw std::runtime_error(loaded.message);
+    for (const auto& [id, reason] : loaded.value->rejected) {
+        if (id != "linkspan.reject_fixture")
+            throw std::runtime_error(id + ": " + reason);
+    }
+    Require(loaded.value->loadedIds.size() == 2 && loaded.value->rejected.contains("linkspan.reject_fixture"),
+            "core aceitou pacote e pasta solta, rejeitou pacote com erro de Lua");
+    probe.loadedDirectory = loaded.value->loadedDirectories.at("linkspan.pilot_fixture");
+    Require(fs::equivalent(probe.loadedDirectory.parent_path(), cacheRoot), "origem e a extracao real do ModHost");
+    Require(!probe.readyCalled && !manager.HasFile(PackageLifecycleProbe::kPrivateMetadata),
+            "assets extraidos ainda ausentes durante a carga inicial");
+    Require(MountLoadedPackageAssets(manager, cacheRoot, *loaded.value, privateArchives) == 1 &&
+                privateArchives.size() == 2,
+            "somente o pacote carregado ganha montagem pos-carga; sem duplicar pasta solta");
+    Require(!manager.HasFile("textures/orphan") && !manager.HasFile("mod/orphan/textures/orphan") &&
+                !manager.HasFile("mod/rejected/textures/rejected"),
+            "cache orfao e pacote rejeitado ficaram fora do VFS");
+    Require(Bytes(manager.LoadFile(std::string(prefix) + "unbound.json")) == "{\"ok\":true}" &&
+                !manager.HasFile("unbound.json") && !manager.HasFile("textures/pilot/diffuse"),
+            "pacote com sidecar Unbound fica inteiramente no namespace privado");
+
+    ShipLua::EventPayload payload{ { "game_id", context.gameId },
+                                   { "host_version", context.hostVersion },
+                                   { "runtime_version", context.runtimeVersion },
+                                   { "api_version", "0.5.0" } };
+    const auto ready = host->DispatchEvent("game.ready", payload);
+    Require(ready.isOk() && ready.value->callbacksInvoked == 1 && ready.value->failures.empty() && probe.readyCalled &&
+                probe.nativeArchives.size() == 1 && manager.HasFile("provider/owned"),
+            "Lua game.ready leu do VFS privado e o provider obteve seu proprio handle");
+
+    UnloadMods(&f.rm, privateArchives, host);
+    Require(!host && probe.unmountedOnShutdown && probe.nativeArchives.empty(),
+            "shutdown da DLL desmontou o proprio handle apos retirada dos arquivos privados do host");
+    Require(!manager.HasFile(PackageLifecycleProbe::kPrivateMetadata) && !manager.HasFile("provider/owned") &&
+                !manager.HasFile("textures/loose/tex"),
+            "teardown removeu montagens do host e do provider");
+    Require(!fs::exists(probe.loadedDirectory) && fs::exists(orphanDir),
+            "ModHost removeu o cache do pacote no unload e preservou o cache orfao");
+    std::cout << "PASS: ModHost .shipmod -> VFS privado -> Lua game.ready -> shutdown DLL -> limpeza do cache\n";
+}
 } // namespace
-int main() {
+int main(int argc, char** argv) {
     try {
+        Require(argc == 2, "informe o caminho da fixture de provider");
         ResidualAlias();
         NormalAndFirstWinner();
         ConflictsAndFailure();
@@ -406,9 +719,12 @@ int main() {
         SidecarCache();
         NegativeDirtyAltCache();
         RetirementOnly();
+        ResourcePackDiscoveryAndEngineGate();
+        ShipmodExtractedPrivateAssetsLifecycle(argv[1]);
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';
         return 1;
     }
     return 0;
 }
+#endif

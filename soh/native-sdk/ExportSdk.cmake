@@ -12,9 +12,23 @@ add_test(NAME oot_native_dmr_icon_fixture_tests COMMAND oot_native_dmr_icon_fixt
 file(GLOB_RECURSE layout_headers CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/soh/include/*.h"
     "${CMAKE_SOURCE_DIR}/soh/soh/native/*.h"
+    "${CMAKE_SOURCE_DIR}/soh/native-sdk/include/*.h"
     "${LINKSPAN_SDK_SOURCE_DIR}/include/shiplua/native/*.h")
 list(SORT layout_headers)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${layout_headers})
+
+# Contract-only SDK checks compile as both C and C++, without linking the host.
+add_executable(oot_graphics_contract_c "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/GraphicsContractC.c")
+add_executable(oot_graphics_contract_cpp "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/GraphicsContractCpp.cpp")
+foreach(contract_target oot_graphics_contract_c oot_graphics_contract_cpp)
+    target_include_directories(${contract_target} PRIVATE
+        "${CMAKE_SOURCE_DIR}/soh/native-sdk/include"
+        "${LINKSPAN_SDK_SOURCE_DIR}/include")
+    add_test(NAME ${contract_target} COMMAND ${contract_target})
+endforeach()
+target_compile_features(oot_graphics_contract_c PRIVATE c_std_11)
+target_compile_features(oot_graphics_contract_cpp PRIVATE cxx_std_17)
+
 set(layout_material "oot-native-v2;${CMAKE_SIZEOF_VOID_P};${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_VERSION};${CMAKE_GENERATOR_PLATFORM};${CMAKE_CXX_FLAGS};${CMAKE_CXX_FLAGS_RELEASE}")
 foreach(header IN LISTS layout_headers)
     # EOL normalizado: o id não pode depender do autocrlf do checkout (o core não tem .gitattributes). Header

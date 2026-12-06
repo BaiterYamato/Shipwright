@@ -16,6 +16,7 @@
 #include <cstring>
 
 #include "OotNativeHooks.h"
+#include "OotNativeGraphics.h"
 #include "oot_hooks.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/ResourceManagerHelpers.h"
@@ -615,6 +616,32 @@ void InterpolationClose() {
     FrameInterpolation_RecordCloseChild();
 }
 
+constexpr void WritePrimColor(GraphicsContext& gfx, uint8_t layer, uint8_t m, uint8_t l, uint8_t r, uint8_t g,
+                              uint8_t b, uint8_t a) {
+    Gfx*& head = layer == LINKSPAN_OOT_RENDER_TRANSLUCENT ? gfx.polyXlu.p : gfx.polyOpa.p;
+    gDPSetPrimColor(head++, m, l, r, g, b, a);
+}
+
+static_assert([] {
+    Gfx opaque[2]{}, translucent[2]{};
+    GraphicsContext gfx{};
+    gfx.polyOpa.p = opaque;
+    gfx.polyXlu.p = translucent;
+
+    WritePrimColor(gfx, LINKSPAN_OOT_RENDER_OPAQUE, 17, 38, 51, 83, 131, 209);
+    if (gfx.polyOpa.p != opaque + 1 || gfx.polyXlu.p != translucent || opaque[0].words.w0 != 0xfa001126u ||
+        opaque[0].words.w1 != 0x335383d1u) {
+        return false;
+    }
+    WritePrimColor(gfx, LINKSPAN_OOT_RENDER_TRANSLUCENT, 7, 6, 5, 4, 3, 2);
+    return gfx.polyOpa.p == opaque + 1 && gfx.polyXlu.p == translucent + 1 &&
+           translucent[0].words.w0 == 0xfa000706u && translucent[0].words.w1 == 0x05040302u;
+}(), "the color is a single inline command in the selected frame buffer");
+
+void EmitPrimColor(void* gfx, uint8_t layer, uint8_t m, uint8_t l, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+    WritePrimColor(*static_cast<GraphicsContext*>(gfx), layer, m, l, r, g, b, a);
+}
+
 } // namespace
 
 namespace ShipLuaHost {
@@ -652,6 +679,7 @@ void RegisterOotViewGameHooks() {
     bridge.frameInfo = FrameInfo;
     bridge.interpolationOpen = InterpolationOpen;
     bridge.interpolationClose = InterpolationClose;
+    bridge.emitPrimColor = EmitPrimColor;
     SetOotViewBridge(bridge);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnCameraState>(
         [](PlayState*) { ShipLuaHost::UpdateOotCamera(); });
@@ -699,11 +727,37 @@ extern "C" void LinkSpan_BeginFogFrame(void* play) {
     gFogFrame.play = play;
     gFogFrame.submitted = false;
     gFogFrame.hasFlow = false;
+    // HOST-SLIM-002 A2: a janela do fog_box é a mesma do grid (início do desenho do mundo até o consumo).
+    ShipLuaHost::OpenOotFogBoxWindow(play);
 }
 
 extern "C" void LinkSpan_EndFogFrame(void) {
     gFogFrame.play = nullptr;
     gFogFrame.submitted = false;
+    ShipLuaHost::CloseOotFogBoxWindow();
+}
+
+// HOST-SLIM-002 A2 (linkspan.oot.fog_box). Chamar antes de LinkSpan_TakeFogGrid, que fecha o quadro. A arbitragem
+// é no consumo: com grid V1/V2 submetido no quadro, a caixa é descartada. Preenche só os campos da caixa; câmera,
+// projeção e profundidade ficam com quem chama. 1 = desenhar a caixa.
+extern "C" int LinkSpan_TakeFogBox(void* play, FastFogVolume* volume) {
+    if (!volume || !play)
+        return 0;
+    const bool gridSubmitted = play == gFogFrame.play && gFogFrame.submitted;
+    ShipOotFogBoxV1 box{};
+    if (!ShipLuaHost::TakeOotFogBox(play, gridSubmitted, box))
+        return 0;
+    for (int i = 0; i < 3; ++i) {
+        volume->minimum[i] = box.minimum[i];
+        volume->maximum[i] = box.maximum[i];
+        volume->color[i] = box.color[i];
+    }
+    volume->color[3] = 0.0f;
+    volume->eye[3] = static_cast<float>(box.mode);
+    volume->forward[3] = box.extinction;
+    volume->minimum[3] = box.height_falloff;
+    volume->maximum[3] = box.edge_feather;
+    return 1;
 }
 
 extern "C" void LinkSpan_ResetFogScene(void) {

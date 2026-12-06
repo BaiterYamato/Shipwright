@@ -25,6 +25,7 @@
 #include "oot_skeletons.h"
 #include "OotNativeSkeletons.h"
 #include "OotNativeHooks.h"
+#include "OotNativeGraphics.h"
 #include "OotNativePlayerAction.h"
 #include "OotNativePlayerBody.h"
 #include "oot_player_body.h"
@@ -533,6 +534,11 @@ void Open(const void*, int32_t) {
 }
 void Close() {
     --children;
+}
+std::array<uint8_t, 7> primColor{};
+void EmitPrimColor(void* gfx, uint8_t layer, uint8_t m, uint8_t l, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+    Check(gfx == &gfxTag, "V4 usa a memoria do quadro ativo");
+    primColor = { layer, m, l, r, g, b, a };
 }
 size_t Count(const std::string& op) {
     return static_cast<size_t>(std::count(ops.begin(), ops.end(), op));
@@ -2176,7 +2182,7 @@ int main(int argc, char** argv) {
         Check(refused, "randomizer queries run only on the owner thread");
         ShipLuaHost::BindOotRandoQueryBackend({});
     }
-    Check(policy.services.size() == 39 && policy.services[0].version == LINKSPAN_OOT_ENGINE_VERSION &&
+    Check(policy.services.size() == 45 && policy.services[0].version == LINKSPAN_OOT_ENGINE_VERSION &&
               policy.services[1].version == LINKSPAN_OOT_MOVEMENT_VERSION &&
               policy.services[2].version == LINKSPAN_OOT_MOVEMENT_VERSION_2 &&
               policy.services[3].version == LINKSPAN_OOT_RESOURCES_VERSION &&
@@ -2255,7 +2261,19 @@ int main(int argc, char** argv) {
               policy.services[37].size == sizeof(ShipOotFogV1) &&
               policy.services[38].name == LINKSPAN_OOT_FOG_SERVICE &&
               policy.services[38].version == LINKSPAN_OOT_FOG_VERSION_2 &&
-              policy.services[38].size == sizeof(ShipOotFogV2) && policy.onProviderUnload,
+              policy.services[38].size == sizeof(ShipOotFogV2) &&
+              // HOST-SLIM-002 A2: contrato gráfico V1 no fim.
+              policy.services[39].name == LINKSPAN_OOT_ENVIRONMENT_SERVICE &&
+              policy.services[39].size == sizeof(ShipOotEnvironmentV1) &&
+              policy.services[40].name == LINKSPAN_OOT_SNAPSHOTS_SERVICE &&
+              policy.services[40].size == sizeof(ShipOotSnapshotsV1) &&
+              policy.services[41].name == LINKSPAN_OOT_MATERIALS_SERVICE &&
+              policy.services[41].size == sizeof(ShipOotMaterialsV1) &&
+              policy.services[42].name == LINKSPAN_OOT_WORLD_GRAPH_SERVICE &&
+              policy.services[42].size == sizeof(ShipOotWorldGraphsV1) &&
+              policy.services[43].name == LINKSPAN_OOT_FOG_BOX_SERVICE &&
+              policy.services[43].version == LINKSPAN_OOT_GRAPHICS_SERVICE_VERSION &&
+              policy.services[43].size == sizeof(ShipOotFogBoxServiceV1) && policy.onProviderUnload,
           "host deve publicar engine, movement V1/V2, resources V1/V2/V3, registry V1/V2, ocarina V1, scenes V1/V2/V3, "
           "save V1, items V1/V2/V3, actors V1, camera V1, render V1/V2, world V1, colliders V1, skeletons V1, "
           "text V1, randomizer V1 e anchor V1, com as versões novas no fim");
@@ -3506,6 +3524,13 @@ int main(int argc, char** argv) {
                   policy.hooks->FindPoint(LINKSPAN_OOT_HOOK_LIGHT_FAIRY, LINKSPAN_OOT_HOOK_LIGHT_FAIRY_VERSION) != 0,
               "pontos oot.light.point_color v2 e oot.light.fairy");
         const auto* render = static_cast<const ShipOotRenderV3*>(policy.services[25].table);
+        const auto& renderV4 = policy.services.back();
+        Check(renderV4.name == LINKSPAN_OOT_RENDER_SERVICE && renderV4.version == LINKSPAN_OOT_RENDER_VERSION_4 &&
+                  renderV4.size == sizeof(ShipOotRenderV4), "policy publica Render V4 junto da V3");
+        const auto* colorRender = static_cast<const ShipOotRenderV4*>(renderV4.table);
+        Check(colorRender->size == sizeof(ShipOotRenderV4) && colorRender->matrix_push == render->matrix_push &&
+                  colorRender->draw_native_display_list == render->draw_native_display_list &&
+                  colorRender->interpolation_end == render->interpolation_end, "V4 preserva callbacks V3");
         Check(render->matrix_push == static_cast<const ShipOotRenderV2*>(policy.services[21].table)->matrix_push &&
                   render->set_toon_shadow_params ==
                       static_cast<const ShipOotRenderV2*>(policy.services[21].table)->set_toon_shadow_params,
@@ -3521,7 +3546,11 @@ int main(int argc, char** argv) {
         bridge.frameInfo = Frame;
         bridge.interpolationOpen = Open;
         bridge.interpolationClose = Close;
+        bridge.emitPrimColor = EmitPrimColor;
         ShipLuaHost::SetOotViewBridge(bridge);
+
+        Check(colorRender->emit_prim_color(0, 1, 2, 3, 4, 5, 6) == SHIP_NATIVE_UNSUPPORTED &&
+                  primColor == std::array<uint8_t, 7>{}, "cor V4 fora de escopo");
 
         int dl = 0;
         const void* mtx = &dl;
@@ -3542,6 +3571,11 @@ int main(int argc, char** argv) {
               "frame info inválido");
 
         ShipLuaHost::EnterOotRenderScope(&gfxTag);
+        Check(colorRender->emit_prim_color(2, 1, 2, 3, 4, 5, 6) == SHIP_NATIVE_INVALID_ARGUMENT &&
+                  primColor == std::array<uint8_t, 7>{}, "cor V4 rejeita camada invalida");
+        Check(colorRender->emit_prim_color(1, 17, 38, 51, 83, 131, 209) == SHIP_NATIVE_OK &&
+                  primColor == std::array<uint8_t, 7>{ 1, 17, 38, 51, 83, 131, 209 },
+              "cor V4 entrega camada e componentes por valor");
         Check(render->matrix_translate_new(1.0f, 0.0f, 0.0f) == SHIP_NATIVE_INVALID_ARGUMENT && ops.empty(),
               "translate_new exige push do mod");
         Check(render->matrix_push() == SHIP_NATIVE_OK &&

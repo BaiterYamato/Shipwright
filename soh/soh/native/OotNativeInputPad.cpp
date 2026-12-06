@@ -10,10 +10,22 @@
 struct GameState;
 extern "C" GameState* gGameState;
 
+namespace ShipLuaHost {
+namespace {
+void (*frameListener)() = nullptr;
+}
+// HOST-SLIM-002 A2: o lado do jogo do contrato gráfico fecha a janela de acquire no primeiro quadro do padmgr.
+void SetOotFrameListener(void (*listener)()) {
+    frameListener = listener;
+}
+} // namespace ShipLuaHost
+
 // Sem assinante não monta payload nem toca nos pads, com ou sem mods carregados.
 extern "C" void LinkSpan_DispatchInputPad(OSContPad* pads, int count) {
     static uint32_t frame = 0;
     ++frame;
+    if (auto* listener = ShipLuaHost::frameListener)
+        listener();
     const uint64_t point = ShipLuaHost::GetOotHookPoints().inputPad;
     if (!pads || count <= 0 || !ShipLuaHost::HasOotHooks(point)) {
         return;

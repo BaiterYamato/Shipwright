@@ -5,10 +5,10 @@
  */
 
 #include "z_en_wood02.h"
-#include "soh/Enhancements/Graphics/Leaves/DetachedLeaves.h"
 #include "objects/object_wood02/object_wood02.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "../../../code/linkspan_vanilla.h"
+#include "../../../code/linkspan_graphics.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 
 #define FLAGS 0
@@ -255,11 +255,10 @@ void EnWood02_Init(Actor* thisx, PlayState* play2) {
             break;
         case WOOD_LEAF_GREEN:
         case WOOD_LEAF_YELLOW:
-            // R050: transfere uma vez na Init, sem alterar árvores, drops ou structs.
-            // Kill é seguro: Destroy só destrói collider para os tipos de árvore.
-            if (DetachedLeaves_OnTreeLeaf(play, &this->actor.world.pos.x,
-                                          this->actor.shape.rot.y * (3.14159265358979323846f / 32768.0f),
-                                          this->actor.params == WOOD_LEAF_YELLOW)) {
+            // SOH [Link-Span] HOST-SLIM-002: oot.graphics.effect. Só a folha é assumida, uma vez na Init; Kill é
+            // seguro porque o Destroy só destrói collider nos tipos de árvore.
+            if (LinkSpan_EffectTreeLeaf(play, &this->actor, &this->actor.world.pos, this->actor.shape.rot.y,
+                                        this->actor.params)) {
                 Actor_Kill(&this->actor);
                 return;
             }
