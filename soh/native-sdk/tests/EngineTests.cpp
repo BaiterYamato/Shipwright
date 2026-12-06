@@ -3850,6 +3850,24 @@ int main(int argc, char** argv) {
         ShipLuaHost::RestoreOotItemButtons({});
         Check(buttons[2] == 0xFF, "id sintético sem nome salvo sai do botão");
 
+        // SDK-V1-INTEGRATE2 (D22/S2): botões C da outra idade (childEquips/adultEquips) também vão pelo nome.
+        const uint8_t otherAge[4] = { 0xFF, bomb, 0x05, 0xEE };
+        auto equipSaved = ShipLuaHost::ExportOotEquipButtons(otherAge);
+        Check(equipSaved.size() == 1 && equipSaved[1] == "autor.bomba",
+              "outra idade: só item de mod registrado, pelo nome");
+        equipSaved[3] = "autor.sumiu";
+        uint8_t loadedItems[4] = { 0xFF, 0xFF, 0x05, 0xFF };
+        uint8_t loadedSlots[3] = { 0xFF, 0x02, 0x04 };
+        ShipLuaHost::RestoreOotEquipButtons(equipSaved, loadedItems, loadedSlots, 0xFF);
+        Check(loadedItems[1] == bomb && loadedSlots[0] == 0xFF && loadedItems[2] == 0x05 && loadedSlots[1] == 0x02 &&
+                  loadedItems[3] == 0xFF && loadedSlots[2] == 0xFF,
+              "outra idade: nome volta a id, vanilla fica, nome desconhecido esvazia");
+        uint8_t rewritten[4] = { 0xFF, 0x05, 0xFF, LINKSPAN_OOT_ITEMS_FIRST_ID + 1 };
+        uint8_t rewrittenSlots[3] = { 0x01, 0xFF, 0xFF };
+        ShipLuaHost::RestoreOotEquipButtons({ { 1, "autor.bomba" } }, rewritten, rewrittenSlots, 0xFF);
+        Check(rewritten[1] == 0x05 && rewrittenSlots[0] == 0x01 && rewritten[3] == LINKSPAN_OOT_ITEMS_FIRST_ID + 1,
+              "outra idade: item posto pelo 9.3.0 fica; botão sem nome salvo não muda");
+
         int16_t actorId = -1;
         ShipOotActorTypeSpecV1 actorSpec{ sizeof(actorSpec), "autor.orbe", 7,       0,       1,      0x150,
                                           nullptr,           nullptr,      nullptr, nullptr, nullptr };

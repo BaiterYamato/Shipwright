@@ -301,40 +301,66 @@ void RegisterOotItemGameHooks() {
 }
 
 // Na thread do jogo, antes da seção base ir para o arquivo.
-void StoreOotItemButtons() {
-    const auto buttons = ExportOotItemButtons();
-    nlohmann::json existing;
-    uint32_t version = 0;
-    if (buttons.empty() && !GetOotHostSaveBlock(kButtonsBlock, existing, version)) {
-        return;
-    }
+nlohmann::json ButtonsToJson(const std::map<uint8_t, std::string>& buttons) {
     nlohmann::json data = nlohmann::json::object();
     for (const auto& [button, name] : buttons) {
         data[std::to_string(button)] = name;
     }
-    SetOotHostSaveBlock(kButtonsBlock, kButtonsVersion, nlohmann::json{ { "buttons", std::move(data) } });
+    return data;
+}
+
+std::map<uint8_t, std::string> ButtonsFromJson(const nlohmann::json& data, const char* key) {
+    std::map<uint8_t, std::string> buttons;
+    if (!data.is_object() || !data.contains(key) || !data[key].is_object()) {
+        return buttons;
+    }
+    for (const auto& [button, value] : data[key].items()) {
+        if (!value.is_string() || button.size() != 1 || button[0] < '1' || button[0] > '3') {
+            continue;
+        }
+        buttons[static_cast<uint8_t>(button[0] - '0')] = value.get<std::string>();
+    }
+    return buttons;
+}
+
+void StoreOotItemButtons() {
+    const auto buttons = ExportOotItemButtons();
+    // SDK-V1-INTEGRATE2 (D22/S2): "base" grava childEquips/adultEquips sem item de mod; o botão C da outra idade
+    // também vai pelo nome. As chaves "child"/"adult" só aparecem com item de mod (versão 1 ignora chave extra).
+    const auto child = ExportOotEquipButtons(gSaveContext.childEquips.buttonItems);
+    const auto adult = ExportOotEquipButtons(gSaveContext.adultEquips.buttonItems);
+    nlohmann::json existing;
+    uint32_t version = 0;
+    if (buttons.empty() && child.empty() && adult.empty() &&
+        !GetOotHostSaveBlock(kButtonsBlock, existing, version)) {
+        return;
+    }
+    nlohmann::json block{ { "buttons", ButtonsToJson(buttons) } };
+    if (!child.empty()) {
+        block["child"] = ButtonsToJson(child);
+    }
+    if (!adult.empty()) {
+        block["adult"] = ButtonsToJson(adult);
+    }
+    SetOotHostSaveBlock(kButtonsBlock, kButtonsVersion, std::move(block));
 }
 
 // Depois de carregar o arquivo inteiro: nomes voltam a ids; id sintético sem registro sai.
 void RestoreOotItemButtonsFromSave() {
-    std::map<uint8_t, std::string> buttons;
     nlohmann::json data;
     uint32_t version = 0;
-    if (GetOotHostSaveBlock(kButtonsBlock, data, version) && version == kButtonsVersion && data.is_object() &&
-        data.contains("buttons") && data["buttons"].is_object()) {
-        for (const auto& [key, value] : data["buttons"].items()) {
-            if (!value.is_string() || key.size() != 1 || key[0] < '1' || key[0] > '3') {
-                continue;
-            }
-            buttons[static_cast<uint8_t>(key[0] - '0')] = value.get<std::string>();
-        }
-    }
+    const bool found = GetOotHostSaveBlock(kButtonsBlock, data, version) && version == kButtonsVersion;
+    const auto buttons = found ? ButtonsFromJson(data, "buttons") : std::map<uint8_t, std::string>{};
     RestoreOotItemButtons(buttons);
     for (const auto& [button, name] : buttons) {
         if (gSaveContext.equips.buttonItems[button] == ITEM_NONE) {
             SPDLOG_WARN("Link-Span items: o botão C {} tinha '{}', que nenhum mod carregado registrou", button, name);
         }
     }
+    RestoreOotEquipButtons(found ? ButtonsFromJson(data, "child") : std::map<uint8_t, std::string>{},
+                           gSaveContext.childEquips.buttonItems, gSaveContext.childEquips.cButtonSlots, SLOT_NONE);
+    RestoreOotEquipButtons(found ? ButtonsFromJson(data, "adult") : std::map<uint8_t, std::string>{},
+                           gSaveContext.adultEquips.buttonItems, gSaveContext.adultEquips.cButtonSlots, SLOT_NONE);
     ClearEquips(gSaveContext.childEquips, ITEM_NONE, true);
     ClearEquips(gSaveContext.adultEquips, ITEM_NONE, true);
 }

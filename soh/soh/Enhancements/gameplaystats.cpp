@@ -349,8 +349,10 @@ void SaveStats(const SaveContext& saveContext, int sectionID, bool fullSave) {
         [&](size_t i) { SaveManager::Instance->SaveData("", saveContext.ship.stats.itemTimestamp[i]); });
     SaveManager::Instance->SaveArray(
         "sceneTimestamps", ARRAY_COUNT(saveContext.ship.stats.sceneTimestamps), [&](size_t i) {
+            // SOH [Link-Span] SDK-V1-INTEGRATE2 (D22/S1): filtra pela sala ja reduzida a u8, a que vai para o save;
+            // sala 510 ou -2 vira 254, que no 9.3.0 marca entrada vazia.
             if (saveContext.ship.stats.sceneTimestamps[i].scene != 254 &&
-                saveContext.ship.stats.sceneTimestamps[i].room != 254) {
+                LinkSpanSaveWide::NarrowU8(saveContext.ship.stats.sceneTimestamps[i].room) != 254) {
                 SaveManager::Instance->SaveStruct("", [&]() {
                     SaveManager::Instance->SaveData("scene", saveContext.ship.stats.sceneTimestamps[i].scene);
                     // SOH [Link-Span] SDK-V1-SAVECOMPAT (D9): u8 do 9.3.0; o s16 fica em linkspanWide.

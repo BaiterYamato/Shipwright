@@ -454,4 +454,32 @@ void RestoreOotItemButtons(const std::map<uint8_t, std::string>& buttons) {
     }
 }
 
+std::map<uint8_t, std::string> ExportOotEquipButtons(const uint8_t* buttonItems) {
+    std::map<uint8_t, std::string> buttons;
+    for (uint8_t button = LINKSPAN_OOT_ITEMS_BUTTON_C_LEFT; button <= LINKSPAN_OOT_ITEMS_BUTTON_C_RIGHT; ++button) {
+        if (const auto* record = FindOotItem(buttonItems[button])) {
+            buttons[button] = record->name;
+        }
+    }
+    return buttons;
+}
+
+void RestoreOotEquipButtons(const std::map<uint8_t, std::string>& buttons, uint8_t* buttonItems,
+                            uint8_t* cButtonSlots, uint8_t slotNone) {
+    // Botão sem nome salvo fica como veio do "base" (save antigo pode ter o id; quem limpa id sem registro é o
+    // chamador). O nome só vale sobre botão vazio, que é como o "base" o gravou: se o 9.3.0 regravou o arquivo e pôs
+    // outro item ali, o item do 9.3.0 fica.
+    const auto& state = State();
+    for (uint8_t button = LINKSPAN_OOT_ITEMS_BUTTON_C_LEFT; button <= LINKSPAN_OOT_ITEMS_BUTTON_C_RIGHT; ++button) {
+        const auto saved = buttons.find(button);
+        if (saved == buttons.end() || buttonItems[button] != kNoItem) {
+            continue;
+        }
+        const auto named = state.itemsByName.find(saved->second);
+        const uint8_t item = named != state.itemsByName.end() ? named->second : kNoItem;
+        buttonItems[button] = item;
+        cButtonSlots[button - 1] = slotNone;
+    }
+}
+
 } // namespace ShipLuaHost
