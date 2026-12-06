@@ -9,21 +9,47 @@
 
 #include "oot_layout_id.h"
 #include "OotNativeInternalCatalog.h"
+#include "shiplua/generated/ApiBindings.h"
 #include "shiplua/manifest/ManifestParser.h"
+#include "shiplua/manifest/SemVersion.h"
 #include "shiplua/native/NativeProvider.h"
 
 int main(int argc, char** argv) {
-    if (argc != 2) {
-        std::cerr << "uso: linkspan_native_preflight <pasta do mod>\n";
+    // SDK v1 D42: --host-api simula outro host só no teste da faixa api; o resto segue este build.
+    std::string hostApiTexto(ShipLua::Generated::kApiVersion);
+    std::filesystem::path dir;
+    int pastas = 0;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--host-api" && i + 1 < argc) {
+            hostApiTexto = argv[++i];
+        } else if (arg == "--host-api") {
+            pastas = -1;
+            break;
+        } else {
+            dir = arg;
+            ++pastas;
+        }
+    }
+    const auto hostApi = ShipLua::SemVersion::Parse(hostApiTexto);
+    if (pastas != 1 || !hostApi.isOk()) {
+        std::cerr << "uso: linkspan_native_preflight [--host-api x.y.z] <pasta do mod>\n";
         return 2;
     }
-    const std::filesystem::path dir = argv[1];
     const auto manifest = ShipLua::ParseManifestFile((dir / "manifest.toml").string());
     if (!manifest.isOk()) {
         std::cout << "RECUSADO manifesto: " << manifest.message << '\n';
         return 1;
     }
     for (const auto& warning : manifest.value->warnings) std::cout << "AVISO manifesto: " << warning << '\n';
+    // Mesmo teste do ModHost: o jogo recusa o mod antes do provider quando a faixa api não inclui o host.
+    const auto apiRange = ShipLua::VersionRange::Parse(manifest.value->apiRange);
+    if (!apiRange.isOk() || !apiRange.value->Contains(*hostApi.value)) {
+        std::cout << "RECUSADO api: a faixa '" << manifest.value->apiRange << "' nao inclui a API do host "
+                  << hostApiTexto << '\n';
+        return 1;
+    }
+    std::cout << "api: faixa '" << manifest.value->apiRange << "' inclui a API do host " << hostApiTexto << '\n';
     ShipLua::NativeProviderPolicy policy;
     policy.enabled = true;
     auto symbols = std::make_shared<ShipLua::NativePublicSymbols>();

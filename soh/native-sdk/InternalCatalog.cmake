@@ -49,6 +49,16 @@ endif()
 add_test(NAME linkspan_internal_catalog_tests
     COMMAND "${Python3_EXECUTABLE}" -B -m unittest test_internal_catalog -v
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests")
+# SDK v1 D42: o preflight recusa a faixa api que não inclui a API do host (igual ao ModHost do jogo).
+add_test(NAME linkspan_native_preflight_api_host_default
+    COMMAND linkspan_native_preflight "${LINKSPAN_SDK_SOURCE_DIR}/tests/fixtures/mods/hello-world")
+set_tests_properties(linkspan_native_preflight_api_host_default PROPERTIES
+    PASS_REGULAR_EXPRESSION "api: faixa '>=1\\.0\\.0 <2\\.0\\.0' inclui a API do host 1\\.0\\.0"
+    FAIL_REGULAR_EXPRESSION "RECUSADO api")
+add_test(NAME linkspan_native_preflight_api_host_0_5_0
+    COMMAND linkspan_native_preflight --host-api 0.5.0 "${LINKSPAN_SDK_SOURCE_DIR}/tests/fixtures/mods/hello-world")
+set_tests_properties(linkspan_native_preflight_api_host_0_5_0 PROPERTIES
+    PASS_REGULAR_EXPRESSION "RECUSADO api: a faixa '>=1\\.0\\.0 <2\\.0\\.0' nao inclui a API do host 0\\.5\\.0")
 add_test(NAME linkspan_internal_catalog_sync
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/gen-internal-catalog.py"
         --root "${CMAKE_SOURCE_DIR}" --list "${linkspan_internal_list}")
