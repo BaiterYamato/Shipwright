@@ -494,6 +494,7 @@ if(MSVC)
 endif()
 add_subdirectory(soh)
 include(soh/native-sdk/ExportSdk.cmake)
+include(soh/native-sdk/InternalCatalog.cmake)
 target_sources(oot_native_engine_tests PRIVATE "${CMAKE_SOURCE_DIR}/soh/soh/native/OotNativeGraphics.cpp")
 
 set_property(TARGET soh PROPERTY APPIMAGE_DESKTOP_FILE_TERMINAL YES)

@@ -5,6 +5,7 @@
 // com um MH_ApplyQueued: um congelamento por lote.
 #if defined(_WIN32) && defined(_M_X64)
 #include "OotNativeEscape.h"
+#include "OotNativeInternalCatalog.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -410,6 +411,14 @@ ShipNativeStatus CommitBatch() {
         hatch->remove = Remove;
         hatch->beginBatch = BeginBatch;
         hatch->commitBatch = CommitBatch;
+        // SDK v1 (D13): acesso interno sem fingerprint. A lista e os pins vêm do catálogo gerado neste build; o
+        // endereço continua vindo de soh.symbols, que Symbols() só aceita se for deste executável.
+        hatch->internalAccess = LinkSpan_InternalAccess;
+        hatch->internalListed = ShipLuaHost::OotInternalListed;
+        hatch->internalPin = ShipLuaHost::OotInternalPin;
+        hatch->warn = [](std::string_view owner, std::string_view message) {
+            SPDLOG_WARN("Link-Span native [{}]: {}", owner, message);
+        };
         return hatch;
     });
     return true;
