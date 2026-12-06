@@ -3935,7 +3935,21 @@ void LoadModsAndDispatchReady(const ShipLua::LuaApiHostContext& context) {
                      loaded.message);
         return;
     }
-    SetEngineExtended(SohAssetPacks::ShouldEnableExtendedEngine(loaded.value->loadedIds.size()));
+    // SDK v1 D1: o motor alargado liga só se algum mod carregado pedir (chave engine). Mod legado (api < 1.0) sem a
+    // chave conta como extended, com aviso, até o rebuild com a chave.
+    for (const auto& modId : loaded.value->loadedIds) {
+        const auto engine = loaded.value->engines.find(modId);
+        if (engine == loaded.value->engines.end())
+            continue;
+        if (engine->second.legacyDefault)
+            SPDLOG_WARN("Link-Span: o mod '{}' (api < 1.0) nao declara 'engine' e liga o motor alargado por "
+                        "compatibilidade; declare engine = \"upstream\" ou \"extended\" no manifest.toml",
+                        modId);
+        else
+            SPDLOG_INFO("Link-Span: o mod '{}' pede o motor {}", modId,
+                        engine->second.mode == ShipLua::EngineMode::Extended ? "alargado" : "do upstream");
+    }
+    SetEngineExtended(SohAssetPacks::ShouldEnableExtendedEngine(ShipLua::CountExtendedEngineMods(*loaded.value)));
     // Ferramentas do SDK (RFC 0032) ficam fora de loadedIds: não ligam o motor alargado nem entram no menu.
     for (const auto& toolId : loaded.value->toolIds)
         SPDLOG_INFO("ShipLua carregou a ferramenta '{}'", toolId);
@@ -4547,8 +4561,8 @@ void Initialize() {
     // (mods/<mod>/assets/) sob mod/<stem>/ e nao liga o motor estendido. O gate fica em LoadModsAndDispatchReady.
     MountModAssetArchives();
     LoadModsAndDispatchReady(context);
-    SPDLOG_INFO("Link-Span: motor {}", gLinkSpanEngineExtended ? "alargado (ha mod Link-Span)"
-                                                               : "do upstream (sem mod Link-Span)");
+    SPDLOG_INFO("Link-Span: motor {}", gLinkSpanEngineExtended ? "alargado (pedido por mod Link-Span)"
+                                                               : "do upstream (nenhum mod pediu o alargado)");
     SPDLOG_INFO("ShipLua inicializado");
 }
 

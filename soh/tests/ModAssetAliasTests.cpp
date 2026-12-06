@@ -51,7 +51,9 @@ extern "C" SHIP_NATIVE_EXPORT const ShipNativeDescriptor* SHIP_NATIVE_CALL ShipN
 #include "ship/resource/ResourceFactory.h"
 #include "ship/utils/StrHash64.h"
 #include "shiplua/host/ModHost.h"
+#include "shiplua/manifest/ManifestParser.h"
 #include <atomic>
+#include <initializer_list>
 #include <chrono>
 #include <condition_variable>
 #include <fstream>
@@ -511,6 +513,31 @@ void ResourcePackDiscoveryAndEngineGate() {
     Require(privateArchives.size() == 1 && privateArchives.front().first == modDir / "assets" / "private.o2r" &&
                 privateArchives.front().second == modDir && ShouldEnableExtendedEngine(1),
             "arquivo interno pertence ao mod e o gate liga após carregar o mod");
+
+    // SDK v1 D1: o gate recebe quantos mods carregados pedem o motor estendido, não quantos carregaram.
+    auto gate = [](std::initializer_list<std::pair<const char*, const char*>> mods) {
+        ShipLua::ModLoadReport report;
+        for (const auto& [api, engine] : mods) {
+            ShipLua::Manifest manifest;
+            manifest.id = std::string("gate.") + std::to_string(report.loadedIds.size());
+            manifest.apiRange = api;
+            if (engine != nullptr)
+                manifest.engine = std::string(engine) == "extended" ? ShipLua::EngineMode::Extended
+                                                                     : ShipLua::EngineMode::Upstream;
+            report.loadedIds.push_back(manifest.id);
+            report.engines.emplace(manifest.id, ShipLua::ResolveEngineMode(manifest));
+        }
+        return ShouldEnableExtendedEngine(ShipLua::CountExtendedEngineMods(report));
+    };
+    Require(!gate({}), "D1: nenhum mod -> upstream");
+    Require(gate({ { ">=0.5.0 <0.6.0", nullptr } }), "D1: legado sem chave -> estendido");
+    Require(!gate({ { ">=1.0 <2.0", nullptr } }), "D1: api >= 1.0 sem chave -> upstream");
+    Require(!gate({ { ">=0.5.0 <0.6.0", "upstream" } }), "D1: engine = upstream explícito -> upstream");
+    Require(gate({ { ">=1.0 <2.0", "extended" } }), "D1: engine = extended explícito -> estendido");
+    Require(!gate({ { ">=1.0 <2.0", nullptr }, { ">=0.5.0 <0.6.0", "upstream" } }),
+            "D1: só mods upstream (cosméticos) -> upstream");
+    Require(gate({ { ">=1.0 <2.0", "upstream" }, { ">=1.0 <2.0", "extended" } }),
+            "D1: um mod estendido entre upstream liga o estendido");
     std::cout << "PASS: resourcepacks, fallback legado, arquivo privado e gate do motor\n";
 }
 

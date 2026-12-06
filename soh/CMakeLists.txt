@@ -366,6 +366,25 @@ target_include_directories(oot_graphics_fail_init_fixture PRIVATE
 add_dependencies(oot_graphics_services_tests oot_graphics_fail_init_fixture)
 add_test(NAME oot_graphics_services_tests COMMAND oot_graphics_services_tests $<TARGET_FILE:oot_graphics_fail_init_fixture>)
 
+# SDK-V1-HOSTCLEAN (D5): perfil de ar da névoa V2 (soh/native/OotFogAirProfile.h), sem o jogo.
+add_executable(oot_fog_air_profile_tests tests/OotFogAirProfileTests.cpp)
+target_include_directories(oot_fog_air_profile_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    ${LINKSPAN_SDK_SOURCE_DIR}/include)
+target_compile_features(oot_fog_air_profile_tests PRIVATE cxx_std_20)
+if(MSVC)
+    set_property(TARGET oot_fog_air_profile_tests PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+add_test(NAME oot_fog_air_profile_tests COMMAND oot_fog_air_profile_tests)
+
+# SDK-V1-HOSTCLEAN (D5): sem mod, o soh.exe não leva câmera livre nem caminho de névoa por cena.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME oot_hostclean_tests
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hostclean.py
+            --exe $<TARGET_FILE:${PROJECT_NAME}> --source ${CMAKE_SOURCE_DIR})
+endif()
+
 if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
 use_props(${PROJECT_NAME} "${CMAKE_CONFIGURATION_TYPES}" "${DEFAULT_CXX_PROPS}")
 endif()

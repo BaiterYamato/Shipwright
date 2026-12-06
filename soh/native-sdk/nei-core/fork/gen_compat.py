@@ -6,7 +6,11 @@
   "sombra" no mesmo caminho relativo, que inclui o header do host e acrescenta o do fork.
 - Declarações do host que o fork alterou (structs com campos novos) não entram: vão para o relatório, porque mudar
   o layout do host dentro da DLL quebraria a memória compartilhada.
-Uso: python gen_compat.py <repo> <fork-commit> <base-commit> <saida nei_compat.h> <relatorio.txt>
+Uso: python gen_compat.py <repo> <fork-commit> <base-commit> <saida nei_compat.h> <relatorio.txt> [<raiz-do-sdk>]
+
+<raiz-do-sdk> é a árvore do host cujos headers o build compila (a de OOT_NATIVE_INCLUDE_DIRS). A sombra inclui o
+header do host por ela, e não por <repo>: se as duas forem árvores diferentes, o mesmo header entraria por dois
+caminhos e o #pragma once não os unifica (C2011). Omitida, vale <repo>.
 """
 import os
 import re
@@ -14,6 +18,7 @@ import subprocess
 import sys
 
 repo, fork, base, out, report_path = sys.argv[1:6]
+sdk_root = (sys.argv[6] if len(sys.argv) > 6 and sys.argv[6] else repo).rstrip("/\\")
 shadow_root = os.path.dirname(os.path.abspath(out))
 CPP_TOKENS = re.compile(r"\b(namespace|class|template|typename|std::|constexpr|using|public:|private:|operator)\b|::|&\s*\w+\s*[,)]")
 FORCED = ("soh/include/", "soh/assets/soh_assets.h")
@@ -157,10 +162,16 @@ modified = [p for p in git("diff", "--name-only", "--diff-filter=M", base, fork,
 for path in modified:
     fork_text = git("show", f"{fork}:{path}")
     fork_lines = fork_text.split("\n")
-    try:
-        with open(f"{repo}/{path}", encoding="utf-8", errors="replace") as f:
-            host_text = f.read()
-    except FileNotFoundError:
+    # O header do host que vale é o que o build compila: o da árvore do SDK.
+    host_text = None
+    for root in dict.fromkeys((sdk_root, repo)):
+        try:
+            with open(f"{root}/{path}", encoding="utf-8", errors="replace") as f:
+                host_text = f.read()
+            break
+        except FileNotFoundError:
+            continue
+    if host_text is None:
         host_text = git("show", f"{base}:{path}")
     host_enums.update(enums(host_text))
     fork_enums.update(enums(fork_text))
@@ -208,11 +219,13 @@ for path in modified:
         compat.extend(block)
         continue
     relative = path[len("soh/"):]
+    if sdk_root != repo and not os.path.isfile(f"{sdk_root}/{path}"):
+        sys.exit(f"gen_compat.py: {path} não existe na árvore do SDK ({sdk_root}); a sombra não teria o que incluir")
     shadow = os.path.join(shadow_root, relative)
     os.makedirs(os.path.dirname(shadow), exist_ok=True)
     with open(shadow, "w", encoding="utf-8", newline="\n") as f:
         f.write("// Sombra gerada por gen_compat.py: o header do host mais o que o fork NEI acrescentou.\n"
-                f'#pragma once\n#include "{repo}/{path}"\n#ifdef __cplusplus\nextern "C" {{\n#endif\n'
+                f'#pragma once\n#include "{sdk_root}/{path}"\n#ifdef __cplusplus\nextern "C" {{\n#endif\n'
                 + "\n".join(block) + "\n#ifdef __cplusplus\n}\n#endif\n")
     shadows.append(relative)
 

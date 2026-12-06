@@ -4729,9 +4729,15 @@ int main(int argc, char** argv) {
         Check(same == "public-probe sin=ok:1.000 icons=ok:1 extra=unsupported:0 qual=unsupported:0 miss=unsupported:0",
               "probe 1.4 com layout igual resolve só o catálogo");
         auto other = *manifest.value;
-        other.provider->hostLayoutId = std::string(64, '0');
+        other.provider->hostLayoutId = std::string(64, LINKSPAN_OOT_LAYOUT_ID[0] == '0' ? '1' : '0');
+        const auto otherReport = report(other);
+        std::cout << otherReport << '\n';
+        Check(otherReport.starts_with("load: host_layout_id ") &&
+                  otherReport.find("disabled before loading its library") != std::string::npos,
+              "SDK v1 (D4): layout diferente desliga o mod antes da DLL, com motivo claro");
+        other.provider->hostLayoutId.clear();
         Check(report(other).starts_with("public-probe sin=unsupported"),
-              "layout diferente: carrega, mas o caminho público fica UNSUPPORTED");
+              "sem host_layout_id: carrega, mas o caminho público fica UNSUPPORTED");
         return failures ? 1 : 0;
     }
     if ((argc == 3 || argc == 4) && std::string(argv[2]) != "public") {
@@ -4777,6 +4783,14 @@ int main(int argc, char** argv) {
             return catalog->resolve(name, address);
         };
         auto loaded = ShipLua::NativeProvider::Load(*manifest.value, argv[1], dmrPolicy);
+        if (scenario == "bad-layout") {
+            // SDK v1 (D4): reação única — desligado antes da DLL, sem consultar catálogo nem caminho privado.
+            Check(!loaded.isOk() && loaded.message.starts_with("host_layout_id ") && resolvedNames.empty() &&
+                      privateResolves == 0,
+                  "DMR com layout divergente é desligado antes de carregar");
+            std::cout << "DMR bad-layout recusado: " << loaded.message << '\n';
+            return failures ? 1 : 0;
+        }
         if (!loaded.isOk()) {
             std::cerr << loaded.message;
             return 1;

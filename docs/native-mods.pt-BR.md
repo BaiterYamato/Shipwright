@@ -195,7 +195,7 @@ Na raiz do executável existem duas pastas criadas automaticamente na inicializa
 
 - **`mods/`** — exclusiva para mods Link-Span (`.shipmod` ou pastas contendo `manifest.toml`). Archives `.o2r`/`.otr` colocados dentro de `mods/<pasta>/assets/` ficam privados ao mod sob `mod/<stem>/` (com aliases de `objects/` e `textures/` em caminhos livres) e só sobem para a raiz do VFS se promovidos no hook `oot.mods.archives`.
 - **`resourcepacks/`** — pasta dos asset packs tradicionais (`.o2r`, `.otr`, `.ootrs` soltos), montados na raiz do VFS. Novos packs entram em ordem alfabética (respeitando depois a ordenação salva na UI em `gSettings.EnabledMods`).
-- **Motor estendido (`gLinkSpanEngineExtended`):** apenas um **mod Link-Span carregado** (`loadedIds` não vazio) ativa o motor estendido. Resource packs em `resourcepacks/`, ferramentas (`--linkspan-tool`) e `.o2r`/`.otr` soltos em `mods/` **nunca** ligam o motor estendido — sem mods Link-Span, o jogo mantém o comportamento do upstream.
+- **Motor estendido (`gLinkSpanEngineExtended`):** apenas um **mod Link-Span carregado que resolve para `engine = "extended"`** ativa o motor estendido (SDK v1 D1; veja a chave `engine` na doc de manifesto do core). Mod com `engine = "upstream"`, ou com `api` >= 1.0 sem a chave, mantém o motor do upstream; mod legado (`api` < 1.0) sem a chave ainda liga, com aviso no log. Resource packs em `resourcepacks/`, ferramentas (`--linkspan-tool`) e `.o2r`/`.otr` soltos em `mods/` **nunca** ligam o motor estendido — sem mods Link-Span, o jogo mantém o comportamento do upstream.
 - **Compatibilidade de transição:** `.o2r`/`.otr`/`.ootrs` soltos ainda deixados em `mods/` continuam sendo montados na raiz do VFS. Quando dois archives `.o2r` ou `.otr` têm o mesmo nome, vale a cópia de `resourcepacks/`. O log e o menu de Mods orientam a mover os packs legados para `resourcepacks/`.
 
 ### Camadas Unbound (HOST-SLIM-001 F4)
@@ -463,6 +463,9 @@ Header: `soh/soh/native/oot_camera.h`.
   diz se o token ainda vale, e `release` de um token perdido devolve `OK`.
 - `get_view` lê a câmera ativa, de qualquer dono.
 - Libere no shutdown do mod.
+- SDK v1 (D5): o host não traz câmera livre. A câmera livre de debug (F8) é um mod
+  de ferramenta sobre este serviço e o hook `oot.input.pad`; sem esse mod, nenhum
+  hook, tecla ou toggle de console de câmera livre é instalado.
 
 <a id="service-render"></a>
 
@@ -785,12 +788,14 @@ não é uma lista completa dos controles atuais.
 ## Compatibilidade e alcance
 
 O provider confere fingerprint dos headers e tamanhos dos tipos antes de acessar
-layouts. O fingerprint (`LINKSPAN_OOT_LAYOUT_ID`, gerado em `ExportSdk.cmake`)
-cobre apenas a superfície que atravessa a fronteira C: as structs z64 de
-`soh/include`, os contratos de serviço de `soh/soh/native` e os headers
-`shiplua/native` do SDK, além das flags do compilador. Mudanças internas em
-`soh/src`, no restante de `soh/soh` ou no `libultraship` **não** alteram o
-fingerprint por si só; providers que usam escape hatch ainda dependem do fingerprint
+layouts. O fingerprint (`LINKSPAN_OOT_LAYOUT_ID`, SDK v1) é o SHA-256 da tabela
+de layout que `ExportSdk.cmake`/`LayoutId.cmake` medem no build: tamanho,
+alinhamento e offset de campo dos tipos da fronteira C (structs z64 de
+`soh/include`, contratos de `soh/soh/native`, `soh/native-sdk/include`,
+`shiplua/native`) e dos tipos do `libultraship` que eles alcançam. Caminho,
+versão do compilador e comentários **não** alteram o id, nem mudanças internas em
+`soh/src` ou no restante de `soh/soh`; provider que declara outro
+`host_layout_id` é desligado antes de a DLL carregar; providers que usam escape hatch ainda dependem do fingerprint
 exato do executável e de símbolos correspondentes. Já mudanças em structs z64 ou nos
 contratos de serviço alteram, e nesse caso recompile o provider contra o SDK
 correspondente. Código nativo roda com os poderes do processo; erros de memória
@@ -916,6 +921,31 @@ vagas do buffer de 32 luzes de atores/ambiente. Só na thread do jogo; criação
 gameplay. Troca de cena e unload removem as luzes; recrie handles antigos.
 Operações não são reentrantes. `get_point_light_info` fornece identidade apenas
 para comparação, sem permissão para escrever na estrutura do host.
+
+<a id="service-fog-air-profile"></a>
+
+### `linkspan.oot.fog` v2: perfil de ar (SDK v1)
+
+Header: `soh/native-sdk/include/oot_fog.h`. O serviço continua na versão 2; o
+`ShipOotFogFlowV2` ganha o campo opcional de cauda `air_profile`
+(`const ShipOotFogAirProfileV1*`, depois de `detail`), lido só quando o flow liga
+`LINKSPAN_OOT_FOG_FLOW_AIR_PROFILE` (4096). Confira esse bit em `features` antes;
+hosts antigos não o têm. Quem compilou com headers antigos segue funcionando: o
+`size` termina antes do campo e o flag fica desligado.
+
+- `ShipOotFogAirProfileV1` (44 bytes): `size`, `flags`, `half_height`,
+  `sun_anisotropy`, `beam_gain`, `shaft_strength`, `shaft_height`,
+  `shaft_center[2]`, `shaft_radius[2]`. Os limites são as macros
+  `LINKSPAN_OOT_FOG_AIR_MAX_*`; valor fora da faixa ou não finito, flag
+  desconhecida ou feixe sem raio recusam o submit com `INVALID_ARGUMENT`.
+- `half_height > 0` com `upper_cells` alarga os suportes superiores numa faixa de
+  ar iluminada com a anisotropia e o ganho dados; o feixe traça o sol pela
+  abertura elíptica em `shaft_height`.
+- `LINKSPAN_OOT_FOG_AIR_SOLAR_GEOMETRY` pede ao host os oclusores solares deste
+  play state mesmo sem o céu normal (shader packs com `lights_fog`). O pedido
+  vale no quadro do submit e no seguinte.
+- O host e o renderer não guardam valor de ar, ganho ou feixe por cena (o caminho
+  antigo da Kokiri e os CVars `FogreKokiri*` saíram); quem envia o flow é dono deles.
 
 <a id="service-nei-items"></a>
 

@@ -59,8 +59,21 @@ set(nei_sync_flags "")
 if(NEI_ALLOW_OVERLAY_CONFLICTS)
     set(nei_sync_flags "--permitir-conflitos")
 endif()
+# As sombras de gen_compat.py incluem o header do host pela árvore que o SDK compila (OOT_NATIVE_INCLUDE_DIRS), não
+# pela fonte deste nei-core: com duas árvores, o mesmo header entraria por dois caminhos (C2011).
+set(nei_sdk_host_root "")
+foreach(nei_include_dir IN LISTS OOT_NATIVE_INCLUDE_DIRS)
+    if(nei_include_dir MATCHES "^(.+)/soh/include/?$")
+        set(nei_sdk_host_root "${CMAKE_MATCH_1}")
+        break()
+    endif()
+endforeach()
+if(NOT nei_sdk_host_root)
+    message(FATAL_ERROR "OOT_NATIVE_INCLUDE_DIRS sem <raiz>/soh/include: não dá para achar a árvore do host do SDK")
+endif()
+message(STATUS "nei-core: headers do host pela árvore do SDK ${nei_sdk_host_root}")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${fork_src}/sync.py" "${host_root}" "${nei_fork_dir}" "${NEI_HOST_SYMBOLS}"
-    ${nei_sync_flags} RESULT_VARIABLE nei_sync_result)
+    ${nei_sync_flags} "--sdk-root=${nei_sdk_host_root}" RESULT_VARIABLE nei_sync_result)
 if(nei_sync_result EQUAL 3)
     message(FATAL_ERROR "fork/sync.py: funções do overlay em conflito (lista acima); resolva em fork/overlay-merges/ "
         "ou configure com -DNEI_ALLOW_OVERLAY_CONFLICTS=ON")

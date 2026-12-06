@@ -1,0 +1,17 @@
+# SDK v1 (D4): recompila a sonda do layout id fora do build do host, com os include dirs/definições do SDK
+# (reescritos pelo test_layout_id.py em LSP_SDK). Usado só pelo teste oot_native_layout_id.
+cmake_minimum_required(VERSION 3.20)
+project(linkspan_layout_id_probe CXX)
+foreach(required LSP_SDK LSP_ROOTS_DIR LSP_PROBE_SOURCE)
+    if(NOT DEFINED ${required})
+        message(FATAL_ERROR "falta -D${required}")
+    endif()
+endforeach()
+include("${LSP_SDK}")
+add_executable(layout_probe "${LSP_PROBE_SOURCE}")
+target_compile_features(layout_probe PRIVATE cxx_std_20)
+target_include_directories(layout_probe PRIVATE "${LSP_ROOTS_DIR}" ${LSP_INCLUDE_DIRS})
+target_compile_definitions(layout_probe PRIVATE ${LSP_COMPILE_DEFINITIONS})
+target_compile_options(layout_probe PRIVATE /utf-8 /Zc:preprocessor /Zi ${LSP_EXTRA_OPTIONS})
+target_link_options(layout_probe PRIVATE /DEBUG:FULL /OPT:NOREF /INCREMENTAL:NO)
+target_link_libraries(layout_probe PRIVATE dbghelp)

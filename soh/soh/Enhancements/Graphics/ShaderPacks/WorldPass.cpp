@@ -14,6 +14,7 @@
 #include "GeometryShadow.h"
 #include "FairyLightCap.h"
 #include "soh/native/OotNativeGraphics.h"
+#include "soh/OotFogBridge.h"
 #include <wrl/client.h>
 #include <fast/Fast3dWindow.h>
 #include <fast/backends/gfx_direct3d_common.h>
@@ -285,17 +286,11 @@ constexpr size_t MaxWaterBoxes = 8;
 // (GFX-UNIFY-001, 12/11: antes eram só Kokiri, Lost Woods, Graveyard e Hyrule Field; Zora's River ficava sem
 // a sombra do Link). Fora das áreas Unbound, o pack aplica só a sombra quando o mapa é válido.
 bool UsesSolarGeometry(const PlayState& play, bool lightsFog = false) {
-    // Kokiri's exterior uses the fogged horizon without the normal skybox.
-    // A pack that requests solar scattering can capture its outdoor occluders.
-    // Só com o feixe ligado (GFX-PBR-001, 20/11): no padrão a sala 0 de Kokiri fica como antes da integração.
     if (play.skyboxId == SKYBOX_NORMAL_SKY && !play.envCtx.skyboxDisabled)
         return true;
-    if (!(lightsFog && play.sceneNum == SCENE_KOKIRI_FOREST && play.roomCtx.curRoom.num == 0 &&
-          play.skyboxId == SKYBOX_UNSET_1D))
-        return false;
-    const auto cvars = Ship::Context::GetRawInstance()->GetConsoleVariables();
-    return cvars->GetInteger(CVAR_DEVELOPER_TOOLS("FogreKokiriShaftStrength"), 0) > 0 ||
-           cvars->GetInteger(CVAR_DEVELOPER_TOOLS("FogreKokiriCanopy"), 0) > 0;
+    // Fogged horizon without the normal skybox: a pack that requests solar scattering captures the outdoor occluders
+    // only when a mod's fog air profile asked for them (SDK v1, D5). The host keeps no scene list here.
+    return lightsFog && play.skyboxId == SKYBOX_UNSET_1D && LinkSpan_FogAirRequestsSolar(&play) != 0;
 }
 
 struct SceneConstants {

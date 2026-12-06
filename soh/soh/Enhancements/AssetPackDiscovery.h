@@ -22,8 +22,10 @@ struct Discovery {
     std::vector<std::string> legacyModsFiles;
 };
 
-inline bool ShouldEnableExtendedEngine(std::size_t loadedModCount) {
-    return loadedModCount != 0;
+// SDK v1 D1: recebe quantos mods carregados resolveram engine = extended (ShipLua::CountExtendedEngineMods), não
+// quantos mods carregaram. Mod com engine = "upstream" mantém o jogo no motor do upstream.
+inline bool ShouldEnableExtendedEngine(std::size_t extendedModCount) {
+    return extendedModCount != 0;
 }
 
 inline std::string ArchiveExtension(const std::filesystem::path& path) {

@@ -15,7 +15,10 @@ Função do overlay em conflito (mescla de três vias sem resolução em overlay
 é desviada; o sync falha com a lista delas, a menos que receba --permitir-conflitos (só avisa). overlay_conflito.py
 mostra a mescla de uma delas e a assinatura que a resolução precisa ter.
 
-Uso: python sync.py <repo-do-host> <out> <soh.symbols> [--permitir-conflitos]
+Uso: python sync.py <repo-do-host> <out> <soh.symbols> [--permitir-conflitos] [--sdk-root=<raiz>]
+
+--sdk-root: árvore do host cujos headers o build compila (OOT_NATIVE_INCLUDE_DIRS); as sombras de gen_compat.py
+incluem o header do host por ela. Omitida, vale <repo-do-host>.
 """
 import os
 import re
@@ -407,6 +410,7 @@ def extract(repo, out, symbols):
 def main():
     repo, out, symbols = sys.argv[1], os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3])
     permitir_conflitos = "--permitir-conflitos" in sys.argv[4:]
+    sdk_root = next((a[len("--sdk-root="):] for a in sys.argv[4:] if a.startswith("--sdk-root=")), "") or repo
     stamp = os.path.join(out, "sync.stamp")
     inputs = sorted(os.path.join(HERE, "patches", p) for p in os.listdir(os.path.join(HERE, "patches")))
     inputs += [os.path.join(HERE, f) for f in ("gen_compat.py", "extract_additions.py", "extract.txt", "gen_stubs.py",
@@ -418,7 +422,9 @@ def main():
     # A mescla lê estes fontes do working tree; mudanças neles invalidam a extração.
     from overlay import fontes_sobreponiveis
     inputs += [os.path.join(repo, *p.split("/")) for p in fontes_sobreponiveis(repo)]
-    signature = FORK_COMMIT + ("\npermitir-conflitos" if permitir_conflitos else "") + "\n" + \
+    # Trocar a árvore do SDK muda o #include das sombras: refaz a extração.
+    signature = FORK_COMMIT + ("\npermitir-conflitos" if permitir_conflitos else "") + \
+        ("\nsdk-root " + sdk_root if sdk_root != repo else "") + "\n" + \
         "\n".join(f"{p} {os.path.getmtime(p)}" for p in inputs)
     if os.path.exists(stamp) and open(stamp, encoding="utf-8").read() == signature:
         print("nei fork: em dia")
@@ -446,7 +452,8 @@ def main():
                         os.path.join(HERE, "patches", patch)], cwd=out, env=env, check=True)
 
     subprocess.run([sys.executable, os.path.join(HERE, "gen_compat.py"), repo, FORK_COMMIT, FORK_BASE,
-                    os.path.join(out, "compat", "nei_compat.h"), os.path.join(out, "compat-report.txt")], check=True)
+                    os.path.join(out, "compat", "nei_compat.h"), os.path.join(out, "compat-report.txt"), sdk_root],
+                   check=True)
     macros, dados = host_data_macros(repo, symbols)
     with open(os.path.join(out, "compat", "nei_host_data.h"), "w", encoding="utf-8", newline="\n") as f:
         f.write(macros)
