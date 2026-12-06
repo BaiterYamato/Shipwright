@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$HostRoot,
@@ -118,13 +118,11 @@ try {
         @{ source = (Join-Path $coreRoot 'include'); dest = 'include' },
         @{ source = (Join-Path $HostRoot 'libultraship/include'); dest = 'include/lus' },
         @{ source = (Join-Path $HostRoot 'soh'); dest = 'include/host' },
-        @{ source = (Join-Path $HostRoot 'soh/native-sdk/nei-core/include'); dest = 'include' },
         @{ source = (Join-Path $BuildDir 'native-sdk'); dest = 'include' }
     )
     $queue = [Collections.Generic.Queue[string]]::new()
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    $seeds = @((Join-Path $HostRoot 'soh/include/z64.h'), (Join-Path $coreRoot 'include/shiplua/native/ship_native_abi.h'),
-        (Join-Path $HostRoot 'soh/native-sdk/nei-core/include/linkspan/nei/nei_items.h'), $layoutFile)
+    $seeds = @((Join-Path $HostRoot 'soh/include/z64.h'), (Join-Path $coreRoot 'include/shiplua/native/ship_native_abi.h'), $layoutFile)
     $seeds += @(Get-ChildItem -LiteralPath (Join-Path $HostRoot 'soh/soh/native') -Filter 'oot_*.h' -File | ForEach-Object FullName)
     $seeds += @(Get-ChildItem -LiteralPath (Join-Path $HostRoot 'soh/native-sdk/include') -Filter 'oot_*.h' -File | ForEach-Object FullName)
     foreach ($seed in $seeds) { $queue.Enqueue((Require-File $seed)) }
@@ -170,9 +168,8 @@ get_filename_component(_linkspan_sdk_root "${CMAKE_CURRENT_LIST_DIR}/../../.." A
 if(NOT MSVC OR NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "LinkSpan OoT SDK requer MSVC Windows x64")
 endif()
-if(NOT CMAKE_CXX_COMPILER_VERSION VERSION_EQUAL LinkSpanOotSdk_COMPILER_VERSION)
-    message(FATAL_ERROR "Use MSVC ${LinkSpanOotSdk_COMPILER_VERSION}; SDK tem layout específico do compilador")
-endif()
+# SDK v1 (D4): compatibilidade validada pelo LINKSPAN_OOT_LAYOUT_ID portátil (sizeof/alignof/offsetof),
+# sem trava por versão exata de patch do MSVC. LinkSpanOotSdk_COMPILER_VERSION registra o compilador de referência.
 set(OOT_NATIVE_INCLUDE_DIRS
     "${_linkspan_sdk_root}/include"
     "${_linkspan_sdk_root}/include/host/include"
@@ -195,82 +192,11 @@ unset(_linkspan_sdk_root)
     # Ponte compatível com exemplos antigos, também relocável.
     Write-Text (Join-Path $stage 'OotNativeSdk.cmake') 'include("${CMAKE_CURRENT_LIST_DIR}/lib/cmake/LinkSpanOotSdk/LinkSpanOotSdkConfig.cmake")'
 
-    # Os demos (Shovel, item e os demais) moram em https://github.com/BaiterYamato/link-span-examples.
-    foreach ($example in @('example')) {
-        $exampleRoot = Join-Path $HostRoot ('soh/native-sdk/' + $example)
-        foreach ($file in (Get-ChildItem -LiteralPath $exampleRoot -File | Where-Object { $_.Extension -in @('.cpp', '.h', '.lua', '.toml', '.md') })) {
-            Copy-Required $file.FullName ('examples/' + $example + '/' + $file.Name)
-        }
-        $target = switch ($example) { 'example' { 'dynamic_movement_remake' } }
-        $sources = switch ($example) { 'example' { 'provider.cpp package_assets.cpp' } }
-        foreach ($source in $sources.Split(' ')) { Require-File (Join-Path $exampleRoot $source) | Out-Null }
-        $exampleCmake = @'
-cmake_minimum_required(VERSION 3.26)
-project(LinkSpanOotExample LANGUAGES CXX)
-find_package(LinkSpanOotSdk CONFIG REQUIRED)
-add_library(@TARGET@ SHARED @SOURCES@)
-target_link_libraries(@TARGET@ PRIVATE LinkSpan::OotSdk)
-target_compile_definitions(@TARGET@ PRIVATE JUMP_VELOCITY=7.0)
-set_target_properties(@TARGET@ PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/mod/provider")
-foreach(config Debug Release RelWithDebInfo MinSizeRel)
-    string(TOUPPER "${config}" upper)
-    set_target_properties(@TARGET@ PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${upper} "${CMAKE_BINARY_DIR}/mod/provider")
-endforeach()
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/main.lua")
-    configure_file(main.lua "${CMAKE_BINARY_DIR}/mod/main.lua" COPYONLY)
-endif()
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/manifest.toml")
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/manifest.toml" manifest_text)
-    # DMR (ABI 1.4): os nomes públicos dependem só do layout do SDK.
-    file(WRITE "${CMAKE_BINARY_DIR}/mod/manifest.toml" "${manifest_text}\nhost_layout_id = \"${LinkSpanOotSdk_LAYOUT_ID}\"\n")
-endif()
-# Apenas prova de compilação para estes exemplos: assets do DMR não acompanham.
-# Debug usa /MT para reproduzir o contrato Release; o gate é --config Release.
-'@
-        Write-Text (Join-Path $stage ('examples/' + $example + '/CMakeLists.txt')) ($exampleCmake.Replace('@TARGET@', $target).Replace('@SOURCES@', $sources) + "`n")
-    }
-    # Exemplo mínimo independente, com verificação de layout e sizeof reais.
-    foreach ($file in @('CMakeLists.txt', 'provider.cpp', 'manifest.toml', 'main.lua', 'README.md')) {
+    # Os demos e mods (DMR, NEI, Shovel, etc.) ficam nos seus próprios repositórios (link-span-examples / branches de mod).
+    # O SDK do host entrega apenas o exemplo mínimo independente (API 1.0.0 / ABI 1.4 / layout portátil D4).
+    foreach ($file in @('CMakeLists.txt', 'provider.cpp', 'manifest.toml', 'main.lua', 'README.md', 'README.pt-BR.md')) {
         Copy-Required (Join-Path $PSScriptRoot ('sdk-template/provider-example/' + $file)) ('examples/provider-example/' + $file)
     }
-    # Add-on de exemplo do NEI (Heart Seeds): o fonte do demo, com manifesto e CMake próprios do SDK.
-    $heartRoot = Join-Path $HostRoot 'soh/native-sdk/nei-core/demo'
-    foreach ($file in @('nei_demo.cpp', 'main.lua')) { Copy-Required (Join-Path $heartRoot $file) ('examples/heart-seeds/' + $file) }
-    $heartPresent = $true
-    $heartManifest = @'
-id = "linkspan.nei-demo"
-name = "Not Enough Items Demo"
-version = "0.1.0"
-api = ">=0.5.0 <0.6.0"
-entrypoint = "main.lua"
-games = ["oot"]
-
-[provider]
-abi_version = "1.2"
-win64 = "provider/linkspan_nei_demo.dll"
-
-[dependencies]
-"linkspan.nei" = ">=0.3.0 <0.4.0"
-'@
-    Write-Text (Join-Path $stage 'examples/heart-seeds/manifest.toml') ($heartManifest + "`n")
-    $heartCmake = @'
-cmake_minimum_required(VERSION 3.26)
-project(LinkSpanNeiHeartSeeds LANGUAGES CXX)
-find_package(LinkSpanOotSdk CONFIG REQUIRED)
-add_library(linkspan_nei_demo SHARED nei_demo.cpp)
-target_link_libraries(linkspan_nei_demo PRIVATE LinkSpan::OotSdk)
-# nei_demo.cpp inclui "include/linkspan/nei/nei_items.h" a partir da raiz do SDK.
-target_include_directories(linkspan_nei_demo PRIVATE "${LinkSpanOotSdk_DIR}/../../..")
-set_target_properties(linkspan_nei_demo PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
-foreach(config Debug Release RelWithDebInfo MinSizeRel)
-    string(TOUPPER "${config}" upper)
-    set_target_properties(linkspan_nei_demo PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${upper} "${CMAKE_BINARY_DIR}/mod/provider")
-endforeach()
-configure_file(manifest.toml "${CMAKE_BINARY_DIR}/mod/manifest.toml" COPYONLY)
-configure_file(main.lua "${CMAKE_BINARY_DIR}/mod/main.lua" COPYONLY)
-'@
-    Write-Text (Join-Path $stage 'examples/heart-seeds/CMakeLists.txt') ($heartCmake + "`n")
     # Guias do core com os irmãos de idioma (x.pt-BR.md no core novo, x.en.md no antigo) e o que eles linkam:
     # a referência gerada, os schemas e as RFCs nativas, nos mesmos caminhos relativos do repositório.
     foreach ($stem in @('writing-mods', 'native-providers', 'shipmod-cli', 'manifest-validator', 'host-integration')) {
@@ -318,8 +244,8 @@ configure_file(main.lua "${CMAKE_BINARY_DIR}/mod/main.lua" COPYONLY)
         configuration = 'Release'; nativeProviderAbi = $nativeProviderAbi; ootLayoutId = $layoutId
         hostSha256 = $hostHash; hostRequired = 'Shipwright 9.3.0 with the matching Link-Span overlay'
         compiler = [ordered]@{ id = $compilerId; version = $compilerVersion; pointerSize = 8; runtime = 'MultiThreaded'; layoutHashFlags = $flags; layoutHashReleaseFlags = $releaseFlags }
-        importLibraries = @(); headerCount = $seen.Count; heartSeedsPresent = [bool]$heartPresent
-        limitations = @('Assets do DMR (texturas do HUD) não acompanham o SDK; o pacote do DMR traz os seus', 'Demos de código (Shovel, item, hooks...) ficam em https://github.com/BaiterYamato/link-span-examples', 'shipmod validate usa a checagem estrutural sem o validador C++', 'shipmod test requer o runner externo', 'Sem pacote nativo de conformidade completo; examples/provider-example é o probe mínimo')
+        importLibraries = @(); headerCount = $seen.Count
+        limitations = @('Demos de código (Shovel, item, hooks...) ficam em https://github.com/BaiterYamato/link-span-examples', 'shipmod validate usa a checagem estrutural sem o validador C++', 'shipmod test requer o runner externo', 'Sem pacote nativo de conformidade completo; examples/provider-example é o probe mínimo')
     }
     Write-Text (Join-Path $stage 'linkspan-sdk.json') (($metadata | ConvertTo-Json -Depth 8) + "`n")
     # Módulo existente é útil como guarda ROM-free, não como empacotador de SDK.

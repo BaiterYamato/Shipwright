@@ -27,7 +27,7 @@ param(
 
     [string]$ShipwrightVersion = '9.3.0',
 
-    [string]$LinkSpanVersion = '0.5.0'
+    [string]$LinkSpanVersion = '1.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -184,6 +184,15 @@ try {
         $adds += 'assets/config.yml e assets/<versão da ROM>/**/*.yml (extrator Torch)'
     }
 
+    $abiHeader = Resolve-InputFile -Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'extern\ship-lua\include\shiplua\native\ship_native_abi.h') -Label 'Header ship_native_abi.h'
+    $abiText = [System.IO.File]::ReadAllText($abiHeader)
+    $abiParts = foreach ($part in @('MAJOR', 'MINOR')) {
+        $abiMatches = [regex]::Matches($abiText, '(?m)^[ \t]*#[ \t]*define[ \t]+SHIP_NATIVE_ABI_' + $part + '[ \t]+([0-9]+)[uU]?[ \t]*\r?$')
+        if ($abiMatches.Count -ne 1) { throw "Definição numérica única de SHIP_NATIVE_ABI_$part obrigatória: $abiHeader" }
+        $abiMatches[0].Groups[1].Value
+    }
+    $nativeProviderAbi = $abiParts -join '.'
+
     $metadata = [ordered]@{
         schemaVersion = 1
         packageType = 'linkspan.shipwright.overlay'
@@ -196,7 +205,7 @@ try {
         }
         linkSpan = [ordered]@{
             apiVersion = $LinkSpanVersion
-            nativeProviderAbi = '1.3'
+            nativeProviderAbi = $nativeProviderAbi
             coreExtensions = $true
             ootLayoutId = $layoutId
         }

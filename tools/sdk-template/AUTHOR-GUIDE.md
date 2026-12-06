@@ -4,7 +4,7 @@
 
 ## 1. Select the matching SDK
 
-Use Windows x64, CMake 3.26+, Python 3.11+ for the bundled CLI validation fallback, and the **exact MSVC compiler version in `compiler.version`** in [linkspan-sdk.json](linkspan-sdk.json). Use an x64 Developer PowerShell. The package config rejects another compiler version, a non-MSVC compiler, or a non-Windows/x64 target. Examples use C++20 and Release `/MT` (`MSVC_RUNTIME_LIBRARY MultiThreaded`). Preserve the SDK compile definitions and options.
+Use Windows x64, CMake 3.26+, Python 3.11+ for the bundled CLI validation fallback, and MSVC Windows x64 (`compiler.version` in [linkspan-sdk.json](linkspan-sdk.json) records the reference build compiler). Use an x64 Developer PowerShell. The package config rejects non-MSVC or non-Windows/x64 targets; compatibility is checked by the portable `LINKSPAN_OOT_LAYOUT_ID` (D4) without pinning an exact MSVC patch version. Examples use C++20 and Release `/MT` (`MSVC_RUNTIME_LIBRARY MultiThreaded`). Preserve the SDK compile definitions and options. SDK releases follow the `sdk-v1.0.0` tag convention (D7).
 
 Read `ootLayoutId`, `nativeProviderAbi`, `hostSha256`, `configuration` and `compiler` in [linkspan-sdk.json](linkspan-sdk.json). Keep [checksums.sha256](checksums.sha256) with the SDK. Build outside the host checkout and game installation. The SDK ZIP is a development kit; only your resulting mod package goes in `mods/`.
 
@@ -46,16 +46,18 @@ Copy [examples/provider-example/](examples/provider-example/README.md) into your
 id = "example.linkspan_sdk_probe"
 name = "Link-Span SDK Probe"
 version = "0.1.0"
-api = ">=0.5.0 <0.6.0"
+api = ">=1.0.0 <2.0.0"
+engine = "upstream"
 entrypoint = "main.lua"
 games = ["oot"]
 
 [provider]
-abi_version = "1.2"
+abi_version = "1.4"
 win64 = "provider/linkspan_sdk_probe.dll"
+host_layout_id = "<64-hex-from-LinkSpanOotSdk_LAYOUT_ID>"
 ```
 
-The manifest’s Lua API range and provider ABI are separate version contracts. The probe manifest requests ABI 1.2; its descriptor uses `SHIP_NATIVE_ABI_MAJOR` and `SHIP_NATIVE_ABI_MINOR` from the bundled header; `nativeProviderAbi` records that version. Preserve this checked example or select the manifest ABI required by the functions you use. The [main.lua](examples/provider-example/main.lua) entrypoint requires `ship` without changing gameplay.
+The manifest’s Lua API range (`>=1.0.0 <2.0.0`), engine mode (`upstream` by default; `extended` only when the mod requires the extended engine) and provider ABI (`1.4`) are separate version contracts. At configure time, `provider-example/CMakeLists.txt` appends `host_layout_id = "${LinkSpanOotSdk_LAYOUT_ID}"` to the generated `mod/manifest.toml`; the descriptor uses `SHIP_NATIVE_ABI_MAJOR` and `SHIP_NATIVE_ABI_MINOR` from the bundled header (`nativeProviderAbi`). The [main.lua](examples/provider-example/main.lua) entrypoint requires `ship` without changing gameplay.
 
 ## 4. Validate the runtime and engine before using pointers
 
@@ -122,8 +124,8 @@ Keep borrowed gameplay and callback pointers out of persistent mod state. Releas
 
 ## Frameworks and examples
 
-Core extensions use `kind = "core_extension"` and `load_phase = "pre_game"`. Service publication requires ABI 1.1; native hooks require ABI 1.2. ABI 1.3 escape-hatch symbol/patch operations additionally require a core extension and exact executable `host_fingerprints`; see [the native contract](OOT-NATIVE-CONTRACT.md).
+Core extensions use `kind = "core_extension"` and `load_phase = "pre_game"`. Service publication requires ABI 1.1; native hooks require ABI 1.2; ABI 1.4 enables `host_layout_id` for public-catalogue `resolve_symbol` without an executable hash, and `internal_access` + `patch-pins.json` (D13) for pinned internal detours (`host_fingerprints` remains only for the deprecated legacy path); see [the native contract](OOT-NATIVE-CONTRACT.md).
 
-[DMR](examples/example/CMakeLists.txt) uses the SDK host hash in its generated manifest but omits HUD textures. [Heart Seeds](examples/heart-seeds/CMakeLists.txt) queries `linkspan.nei.items` and depends on installed `linkspan.nei` `>=0.3.0 <0.4.0`. Its generated manifest and CMake are part of this SDK, and the builder requires its two source files. Neither a header nor a build installs the NEI framework for you.
+Larger mod demos (DMR, NEI add-ons, Shovel, graphics hooks) live outside the host SDK bundle in their own repositories/packages.
 
 More demos: [link-span-examples](https://github.com/BaiterYamato/link-span-examples). Further reading: [core guide](https://github.com/BaiterYamato/link-span/blob/main/docs/native-mods.md), [host guide](https://github.com/BaiterYamato/Shipwright/blob/agent/OOT-UPSTREAM-001-78dc6d970-integration/docs/native-mods.md), [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

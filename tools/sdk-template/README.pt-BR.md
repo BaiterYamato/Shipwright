@@ -17,14 +17,11 @@ Comece pelo [guia de autor](AUTHOR-GUIDE.pt-BR.md), depois consulte o [contrato 
 | `include/host/include/`, `include/host/` | Headers do host/jogo alcançados pelo percurso de dependências de include; não é a árvore inteira de fontes. |
 | `include/oot-native/` | Todos os headers iniciais `oot_*.h` e suas dependências resolvidas. |
 | `include/shiplua/native/` | ABI C do provider e dependências alcançadas a partir dela. |
-| [include/linkspan/nei/nei_items.h](include/linkspan/nei/nei_items.h) | Header do serviço de itens NEI e suas dependências. |
 | `include/lus/` | Headers do libultraship alcançados como dependências. |
 | [include/oot_layout_id.h](include/oot_layout_id.h) | Layout ID completo gerado pelo build correspondente do host. |
 | [lib/cmake/LinkSpanOotSdk/LinkSpanOotSdkConfig.cmake](lib/cmake/LinkSpanOotSdk/LinkSpanOotSdkConfig.cmake) | Pacote Release relocável que exporta `LinkSpan::OotSdk`. |
 | [OotNativeSdk.cmake](OotNativeSdk.cmake) | Include de compatibilidade relocável para o config do pacote. |
-| [examples/provider-example/README.md](examples/provider-example/README.md) | Probe mínimo: CMakeLists.txt, provider.cpp, manifest.toml, main.lua e README.md. |
-| [examples/example/CMakeLists.txt](examples/example/CMakeLists.txt) | Arquivos .cpp/.h/.lua/.toml/.md da raiz do DMR e CMake gerado; assets do HUD omitidos. |
-| [examples/heart-seeds/CMakeLists.txt](examples/heart-seeds/CMakeLists.txt) | nei_demo.cpp, main.lua e manifest.toml/CMakeLists.txt gerados; exige NEI. |
+| [examples/provider-example/README.pt-BR.md](examples/provider-example/README.pt-BR.md) | Probe mínimo (API 1.0.0 / ABI 1.4): CMakeLists.txt, provider.cpp, manifest.toml, main.lua e READMEs. |
 | `docs/` | Cópias de writing-mods(.en), native-providers, shipmod-cli(.en), manifest-validator(.en), host-integration(.en), Markdown de API/arquitetura e oot-native-sdk-source.md. |
 | `docs/rfcs/` | 0021-native-hooks.md, 0023-native-escape-hatch.md e 0024-native-crash-attribution.md. |
 | `tools/` | shipmod.py, LinkSpanPackaging.psm1, package-linkspan-mod.ps1, linkspan-zip.ps1 e scan-protected-content.py. |
@@ -34,7 +31,7 @@ A raiz do SDK também contém README.md/README.pt-BR.md, AUTHOR-GUIDE.md/AUTHOR-
 
 ## Requisitos
 
-Use Windows x64, CMake 3.26+, Python 3.11+ para a validação estrutural do CLI incluído e a **versão exata do compilador MSVC em `compiler.version`** de [linkspan-sdk.json](linkspan-sdk.json). Use um Developer PowerShell x64. O config recusa outra versão do compilador, compilador diferente do MSVC ou destino diferente de Windows/x64. Os exemplos usam C++20 e Release `/MT` (`MSVC_RUNTIME_LIBRARY MultiThreaded`). Preserve as definições e opções de compilação do SDK.
+Use Windows x64, CMake 3.26+, Python 3.11+ para a validação estrutural do CLI incluído e MSVC Windows x64 (`compiler.version` em [linkspan-sdk.json](linkspan-sdk.json) registra o compilador do build de referência). Use um Developer PowerShell x64. O config recusa compilador diferente do MSVC ou destino diferente de Windows/x64; a compatibilidade é validada pelo `LINKSPAN_OOT_LAYOUT_ID` portátil (D4), sem travar o número exato de patch do MSVC. Os exemplos usam C++20 e Release `/MT` (`MSVC_RUNTIME_LIBRARY MultiThreaded`). Preserve as definições e opções de compilação do SDK. Releases do SDK seguem a convenção de tag `sdk-v1.0.0` (D7).
 
 ## Build rápido
 
@@ -52,7 +49,7 @@ A saída do probe fica em `probe-build/mod/`. Continue com validação, pacote e
 
 ## Exemplos e leitura complementar
 
-O probe confere layout e tamanhos de structs do engine sem reter ponteiros de gameplay. O DMR é um exemplo de compilação sem suas texturas do HUD; não é um pacote jogável completo. Heart Seeds é incluído pelo script atual e seu manifesto exige `linkspan.nei` na versão `>=0.3.0 <0.4.0`. O script falha se os fontes dele estiverem ausentes.
+O probe confere layout e tamanhos de structs do engine sem reter ponteiros de gameplay. Demos maiores (DMR, add-ons do NEI, Shovel, hooks gráficos) ficam fora do pacote SDK do host, nos seus próprios repositórios/pacotes.
 
 Outros exemplos ficam em [link-span-examples](https://github.com/BaiterYamato/link-span-examples) (`lua/`, `oot-native/`, `oot-native/unbound/`, `tools/`). Consulte o [guia de modders do core](https://github.com/BaiterYamato/link-span/blob/main/docs/native-mods.md) e o [guia do host Shipwright](https://github.com/BaiterYamato/Shipwright/blob/agent/OOT-UPSTREAM-001-78dc6d970-integration/docs/native-mods.md).
 

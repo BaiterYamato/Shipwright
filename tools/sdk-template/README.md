@@ -17,14 +17,11 @@ Start with the [author guide](AUTHOR-GUIDE.md), then the [native contract](OOT-N
 | `include/host/include/`, `include/host/` | Host/game headers reached by the include dependency walk; not the entire source tree. |
 | `include/oot-native/` | All `oot_*.h` seeds and their resolved dependencies. |
 | `include/shiplua/native/` | The C provider ABI and dependencies reached from it. |
-| [include/linkspan/nei/nei_items.h](include/linkspan/nei/nei_items.h) | NEI item service header and its dependencies. |
 | `include/lus/` | libultraship headers reached as dependencies. |
 | [include/oot_layout_id.h](include/oot_layout_id.h) | Generated full layout ID of the matching host build. |
 | [lib/cmake/LinkSpanOotSdk/LinkSpanOotSdkConfig.cmake](lib/cmake/LinkSpanOotSdk/LinkSpanOotSdkConfig.cmake) | Relocatable Release package exporting `LinkSpan::OotSdk`. |
 | [OotNativeSdk.cmake](OotNativeSdk.cmake) | Relocatable compatibility include for the package config. |
-| [examples/provider-example/README.md](examples/provider-example/README.md) | Minimal probe: CMakeLists.txt, provider.cpp, manifest.toml, main.lua and README.md. |
-| [examples/example/CMakeLists.txt](examples/example/CMakeLists.txt) | DMR top-level .cpp/.h/.lua/.toml/.md files plus a generated CMake file; HUD assets omitted. |
-| [examples/heart-seeds/CMakeLists.txt](examples/heart-seeds/CMakeLists.txt) | nei_demo.cpp, main.lua and generated manifest.toml/CMakeLists.txt; requires NEI. |
+| [examples/provider-example/README.md](examples/provider-example/README.md) | Minimal probe (API 1.0.0 / ABI 1.4): CMakeLists.txt, provider.cpp, manifest.toml, main.lua and READMEs. |
 | `docs/` | Copied writing-mods(.en), native-providers, shipmod-cli(.en), manifest-validator(.en), host-integration(.en), API/architecture Markdown, and oot-native-sdk-source.md. |
 | `docs/rfcs/` | 0021-native-hooks.md, 0023-native-escape-hatch.md and 0024-native-crash-attribution.md. |
 | `tools/` | shipmod.py, LinkSpanPackaging.psm1, package-linkspan-mod.ps1, linkspan-zip.ps1 and scan-protected-content.py. |
@@ -34,7 +31,7 @@ The SDK root also contains README.md/README.pt-BR.md, AUTHOR-GUIDE.md/AUTHOR-GUI
 
 ## Requirements
 
-Use Windows x64, CMake 3.26+, Python 3.11+ for the bundled CLI validation fallback, and the **exact MSVC compiler version in `compiler.version`** in [linkspan-sdk.json](linkspan-sdk.json). Use an x64 Developer PowerShell. The package config rejects another compiler version, a non-MSVC compiler, or a non-Windows/x64 target. Examples use C++20 and Release `/MT` (`MSVC_RUNTIME_LIBRARY MultiThreaded`). Preserve the SDK compile definitions and options.
+Use Windows x64, CMake 3.26+, Python 3.11+ for the bundled CLI validation fallback, and MSVC Windows x64 (`compiler.version` in [linkspan-sdk.json](linkspan-sdk.json) records the reference build compiler). Use an x64 Developer PowerShell. The package config rejects non-MSVC or non-Windows/x64 targets; compatibility is validated by the portable `LINKSPAN_OOT_LAYOUT_ID` (D4) without pinning an exact MSVC patch number. Examples use C++20 and Release `/MT` (`MSVC_RUNTIME_LIBRARY MultiThreaded`). Preserve the SDK compile definitions and options. SDK releases follow the `sdk-v1.0.0` tag convention (D7).
 
 ## Quick build
 
@@ -52,7 +49,7 @@ The probe output is `probe-build/mod/`. Continue with validation, packaging and 
 
 ## Examples and further reading
 
-The probe checks engine layout and structure sizes without retaining gameplay pointers. DMR is a compilation example without its HUD textures; it is not a complete playable package. Heart Seeds is included by the current builder and its manifest requires `linkspan.nei` version `>=0.3.0 <0.4.0`. The builder fails if its source files are missing.
+The probe checks engine layout and structure sizes without retaining gameplay pointers. Larger mod demos (DMR, NEI add-ons, Shovel, graphics hooks) live outside the host SDK bundle in their own repositories/packages.
 
 More examples live in [link-span-examples](https://github.com/BaiterYamato/link-span-examples) (`lua/`, `oot-native/`, `oot-native/unbound/`, `tools/`). See the [core modder guide](https://github.com/BaiterYamato/link-span/blob/main/docs/native-mods.md) and [Shipwright host guide](https://github.com/BaiterYamato/Shipwright/blob/agent/OOT-UPSTREAM-001-78dc6d970-integration/docs/native-mods.md).
 

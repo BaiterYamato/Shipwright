@@ -4728,6 +4728,30 @@ int main(int argc, char** argv) {
     play.actorCtx.actorLists[ACTORCAT_PROP].head = &spawned;
     Check(engine->kill_actor(&spawned) == SHIP_NATIVE_OK && killed == &spawned, "kill do ator presente");
 
+    if (argc == 3 && std::string(argv[2]) == "sdk-probe") {
+        const auto manifest = ShipLua::ParseManifestFile((std::filesystem::path(argv[1]) / "manifest.toml").string());
+        if (!manifest.isOk()) {
+            std::cerr << manifest.message;
+            return 1;
+        }
+        Check(manifest.value->provider && manifest.value->provider->abiVersion == "1.4" &&
+                  manifest.value->provider->hostLayoutId == LINKSPAN_OOT_LAYOUT_ID &&
+                  manifest.value->provider->hostFingerprints.empty(),
+              "provider-example 1.4 gerado com layout certo e sem fingerprint");
+        auto loaded = ShipLua::NativeProvider::Load(*manifest.value, argv[1], policy);
+        Check(loaded.isOk(), "provider-example deve carregar e validar engine/layout/sizeof");
+        if (!loaded.isOk()) {
+            std::cerr << loaded.message;
+            return 1;
+        }
+        auto badManifest = *manifest.value;
+        badManifest.provider->hostLayoutId = std::string(64, LINKSPAN_OOT_LAYOUT_ID[0] == '0' ? '1' : '0');
+        const auto bad = ShipLua::NativeProvider::Load(badManifest, argv[1], policy);
+        Check(!bad.isOk() && bad.message.starts_with("host_layout_id "),
+              "provider-example com layout divergente deve ser recusado");
+        std::cout << "sdk-probe ok (layout=" << LINKSPAN_OOT_LAYOUT_ID << ", bad-layout recusado)\n";
+        return failures ? 1 : 0;
+    }
     if (argc == 3 && std::string(argv[2]) == "public") {
         const auto manifest = ShipLua::ParseManifestFile((std::filesystem::path(argv[1]) / "manifest.toml").string());
         if (!manifest.isOk()) {

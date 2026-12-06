@@ -1,8 +1,3 @@
-# Fixture portátil; não depende de layouts/MSVC nem substitui a carga real da DLL.
-add_executable(oot_native_dmr_icon_fixture_tests "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/DmrIconFixtureTests.cpp")
-target_compile_features(oot_native_dmr_icon_fixture_tests PRIVATE cxx_std_20)
-add_test(NAME oot_native_dmr_icon_fixture_tests COMMAND oot_native_dmr_icon_fixture_tests)
-
 # SDK local de headers; o mod é um projeto separado e não linka o jogo.
 # SDK v1 (D4): o layout id é o SHA-256 de uma tabela medida pelo compilador (LayoutId.cmake), não do texto dos
 # headers. As raízes são as structs/unions dos headers C da superfície: as structs z64 expostas pelo serviço engine
@@ -182,7 +177,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/test_independent.py"
         --probe $<TARGET_FILE:oot_native_engine_tests> --host $<TARGET_FILE:soh>
         --sdk "${native_sdk_dir}/$<CONFIG>/OotNativeSdk.cmake"
-        --example "${CMAKE_SOURCE_DIR}/soh/native-sdk/example"
+        --example "${CMAKE_SOURCE_DIR}/tools/sdk-template/provider-example"
         --output "${CMAKE_BINARY_DIR}/native-packages" --cmake "${CMAKE_COMMAND}"
         --generator "${CMAKE_GENERATOR}" --make-program "${CMAKE_MAKE_PROGRAM}")
     add_test(NAME oot_native_public_probe COMMAND "${Python3_EXECUTABLE}"
@@ -192,16 +187,6 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         --source "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/public-probe"
         --output "${CMAKE_BINARY_DIR}/native-packages" --cmake "${CMAKE_COMMAND}"
         --generator "${CMAKE_GENERATOR}" --make-program "${CMAKE_MAKE_PROGRAM}")
-    # Cascas do conteúdo que saiu do exe (RFC 0029 F4): fora do RC e sem prova em jogo, mas compiladas a cada CI
-    # contra o SDK do mesmo build para não apodrecerem.
-    add_test(NAME oot_native_mod_shells COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/test_mod_shells.py"
-        --sdk "${native_sdk_dir}/$<CONFIG>/OotNativeSdk.cmake" --host $<TARGET_FILE:soh>
-        --shell "${CMAKE_SOURCE_DIR}/soh/native-sdk/mm-base"
-        --shell "${CMAKE_SOURCE_DIR}/soh/native-sdk/mm-forms"
-        --shell "${CMAKE_SOURCE_DIR}/soh/native-sdk/puppets"
-        --cmake "${CMAKE_COMMAND}" --generator "${CMAKE_GENERATOR}" --make-program "${CMAKE_MAKE_PROGRAM}")
-    set_tests_properties(oot_native_mod_shells PROPERTIES TIMEOUT 1800)
     # RFC 0032: ferramenta fora dos releases, compilada contra o SDK e testada sem jogo.
     add_test(NAME oot_native_playtest_tool COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/test_mod_shells.py"
