@@ -3,7 +3,10 @@
 #include "OotNativeItems.h"
 
 #include <cstdarg>
+#include <mutex>
 #include <spdlog/spdlog.h>
+#include <string>
+#include <vector>
 
 #include "OotNativeSave.h"
 #include "OotNativeView.h"
@@ -36,6 +39,22 @@ constexpr size_t kOtrPrefixLength = 7; // "__OTR__"
 constexpr uint16_t kGetItemModIndex = 0x4C53;
 // Texto da caixa de get-item, montado pelo OnOpenText; fora das tabelas vanilla (até 0x70FF).
 constexpr uint16_t kGetItemTextId = 0x7F00;
+
+// SDK v1 D42: o get-item sem ator só vale no próximo update do Player. Se ele não pega naquele frame (title card da
+// cena, ação sem o handler de get-item), o Player_UpdateCommon zera interactRangeActor e o item se perde. O host
+// rearma o pedido no fim de cada update do Player até a caixa de texto abrir, como a fila do randomizer.
+constexpr int kGiveRetryFrames = 400; // ~20 s a 20 fps
+struct PendingGive {
+    std::mutex mutex;
+    std::vector<std::string> names; // give_item do console, de qualquer thread (o Sail roda na thread de rede)
+    uint8_t item = 0;               // só na thread do jogo
+    int framesLeft = 0;
+};
+
+PendingGive& Pending() {
+    static PendingGive pending;
+    return pending;
+}
 
 void ClearEquips(ItemEquips& equips, uint8_t item, bool registeredOnly) {
     for (size_t button = 1; button < ARRAY_COUNT(equips.buttonItems); ++button) {
@@ -211,8 +230,64 @@ ShipNativeStatus ItemsGiveItem(uint8_t item) {
         gPlayState->csCtx.state != CS_STATE_IDLE) {
         return SHIP_NATIVE_LIMIT;
     }
-    return GiveItemEntryWithoutActor(gPlayState, ShipLuaHost::BuildOotSyntheticGetItemEntry(item)) ? SHIP_NATIVE_OK
-                                                                                                   : SHIP_NATIVE_LIMIT;
+    if (!GiveItemEntryWithoutActor(gPlayState, ShipLuaHost::BuildOotSyntheticGetItemEntry(item))) {
+        return SHIP_NATIVE_LIMIT;
+    }
+    Pending().item = item;
+    Pending().framesLeft = kGiveRetryFrames;
+    return SHIP_NATIVE_OK;
+}
+
+// Fim do update do Player (thread do jogo): atende os pedidos do console e rearma o get-item pendente.
+void UpdatePendingGive() {
+    auto& pending = Pending();
+    std::vector<std::string> names;
+    {
+        std::lock_guard<std::mutex> lock(pending.mutex);
+        names.swap(pending.names);
+    }
+    for (const auto& name : names) {
+        const auto& items = ShipLuaHost::GetOotNativeItemsServiceV2();
+        uint8_t item = 0;
+        if (items.find_item(name.c_str(), &item) != SHIP_NATIVE_OK) {
+            SPDLOG_WARN("Link-Span items: give_item '{}': nenhum mod registrou esse item", name);
+            continue;
+        }
+        const ShipNativeStatus status = items.give_item(item);
+        if (status != SHIP_NATIVE_OK) {
+            SPDLOG_WARN("Link-Span items: give_item '{}' recusado ({}); deixe o Link livre e tente de novo", name,
+                        static_cast<int>(status));
+        } else {
+            SPDLOG_INFO("Link-Span items: give_item '{}' (id {}) a caminho", name, item);
+        }
+    }
+    if (pending.framesLeft <= 0 || !gPlayState) {
+        return;
+    }
+    Player* player = GET_PLAYER(gPlayState);
+    const auto* record = ShipLuaHost::FindOotItem(pending.item);
+    if (!player || !record || !record->hasGetItem) {
+        pending.framesLeft = 0; // o mod saiu ou trocou o item
+        return;
+    }
+    if (player->stateFlags1 & PLAYER_STATE1_GETTING_ITEM) {
+        return; // a cena do get-item já começou; o receive limpa o pedido
+    }
+    const bool ours =
+        player->getItemEntry.modIndex == kGetItemModIndex && player->getItemEntry.itemId == pending.item;
+    if (--pending.framesLeft == 0) {
+        SPDLOG_WARN("Link-Span items: o Link nao pegou o item {} em {} frames; pedido descartado", pending.item,
+                    kGiveRetryFrames);
+        if (ours && player->interactRangeActor != &player->actor) {
+            player->getItemId = GI_NONE;
+            player->getItemEntry = GET_ITEM_NONE;
+        }
+        return;
+    }
+    // Só rearma o próprio pedido; um item oferecido por outro ator (baú, NPC) passa na frente.
+    if ((player->getItemId == GI_NONE || ours) && player->interactRangeActor != &player->actor) {
+        GiveItemEntryWithoutActor(gPlayState, ShipLuaHost::BuildOotSyntheticGetItemEntry(pending.item));
+    }
 }
 
 void BuildGetItemMessage(uint16_t*, bool* loadFromMessageTable) {
@@ -269,6 +344,7 @@ void RegisterOotItemGameHooks() {
     SetOotItemsBridge(bridge);
 
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnOpenText>(kGetItemTextId, BuildGetItemMessage);
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerUpdate>(UpdatePendingGive);
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnVanillaBehavior>(
         VB_ITEM_ACTION_BE_NONE, [](GIVanillaBehavior, bool* should, va_list original) {
             if (IsOotSyntheticItemId(VaItem(original))) {
@@ -298,6 +374,13 @@ void RegisterOotItemGameHooks() {
             const auto user = record->user;
             use(user, static_cast<uint8_t>(item), button);
         });
+}
+
+// give_item linkspan <id> do console: qualquer thread; o pedido sai no próximo update do Player.
+void QueueOotItemGive(const std::string& name) {
+    auto& pending = Pending();
+    std::lock_guard<std::mutex> lock(pending.mutex);
+    pending.names.push_back(name);
 }
 
 // Na thread do jogo, antes da seção base ir para o arquivo.
@@ -386,6 +469,9 @@ extern "C" s32 LinkSpan_GetSyntheticItemAmmo(s32 item, s16* ammo, s32* full) {
 // Caixa de texto do get-item aberta: entrega ao mod. Depois, como o Item_Give, avisa o OnItemReceive: é por ele que
 // a fila do randomizer dá a check como entregue (sem isso ela entrega de novo a cada frame livre).
 extern "C" void LinkSpan_ReceiveSyntheticItem(PlayState*, u16 item) {
+    if (Pending().framesLeft > 0 && Pending().item == item) {
+        Pending().framesLeft = 0;
+    }
     const auto* record = ShipLuaHost::FindOotItem(static_cast<uint8_t>(item));
     if (record && record->receive) {
         const auto receive = record->receive;

@@ -87,5 +87,7 @@ void RestoreOotEquipButtons(const std::map<uint8_t, std::string>& buttons, uint8
 void RegisterOotItemGameHooks();
 void StoreOotItemButtons();
 void RestoreOotItemButtonsFromSave();
+// give_item linkspan <id> do console, de qualquer thread: atendido no próximo update do Player (log diz o resultado).
+void QueueOotItemGive(const std::string& name);
 
 } // namespace ShipLuaHost
