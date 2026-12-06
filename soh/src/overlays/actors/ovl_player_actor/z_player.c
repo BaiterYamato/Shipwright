@@ -1,4 +1,3 @@
-#include "soh/Enhancements/Graphics/Decals/ImpactDecals.h"
 /*
  * File: z_player.c
  * Overlay: ovl_player_actor
@@ -38,6 +37,7 @@
 #include <stdlib.h>
 #include <assert.h>
 #include "../../../code/linkspan_vanilla.h"
+#include "../../../code/linkspan_graphics.h"
 
 // Custom external bodies may opt into MM Goron's no-ledge-grab rule. Kept
 // separate from GameInteractor's global Crowd Control state.
@@ -9273,11 +9273,12 @@ s32 func_80842DF4(PlayState* play, Player* this) {
                     sp68.y = this->meleeWeaponInfo[0].tip.y + (sp50.y * phi_f2);
                     sp68.z = this->meleeWeaponInfo[0].tip.z + (sp50.z * phi_f2);
 
-                    // R063: visual-only decal probe (also hits floors); does not change the sword collision.
+                    // SOH [Link-Span] HOST-SLIM-002: oot.graphics.effect (observação); não muda a colisão.
                     if (this->heldItemAction == PLAYER_IA_SWORD_KOKIRI ||
                         this->heldItemAction == PLAYER_IA_SWORD_MASTER ||
                         this->heldItemAction == PLAYER_IA_SWORD_BIGGORON) {
-                        ImpactDecals_OnSwordSweep(play, &sp68.x, &this->meleeWeaponInfo[0].tip.x);
+                        LinkSpan_EffectSwordSweep(play, &this->actor, &sp68, &this->meleeWeaponInfo[0].tip,
+                                                  this->heldItemAction);
                     }
 
                     if (BgCheck_EntityLineTest1(&play->colCtx, &sp68, &this->meleeWeaponInfo[0].tip, &sp5C, &sp78, true,

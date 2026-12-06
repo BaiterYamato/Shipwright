@@ -1,0 +1,1397 @@
+# Gerado por nei-core/fork/gen_internal_list.py. Nomes que o NEI pede ao host fora do catálogo
+# público e as funções que ele desvia (com o arquivo do pin). O host confere com --check.
+access nei-core
+name ActorDB_Retrieve
+name Actor_CullingCheck
+name Actor_Destroy
+name Actor_DrawFaroresWindPointer
+name Actor_DrawLensOverlay
+name Actor_FaultPrint
+name Actor_UpdateFlaggedAudio
+name ArmsHook_AttachHookToActor
+name ArmsHook_AttachToPlayer
+name ArmsHook_CheckForCancel
+name ArmsHook_DetachHookFromActor
+name ArmsHook_PullPlayer
+name ArmsHook_SetupAction
+name Attention_Update
+name AudioCollection_AddToCollection
+name AudioCollection_HasSequenceNum
+name AudioEditor_GetReplacementSeq
+name Audio_ProcessCmds
+name BgCheck_GetNearestStaticLookup
+name BgCheck_PosErrorCheck
+name BgCheck_SphVsStaticWall
+name BgHeavyBlock_SpawnPieces
+name BgHeavyBlock_Wait
+name BgIceTurara_Break
+name BgJyaGoroiwa_UpdateCollider
+name BgJyaGoroiwa_UpdateRotation
+name BgJyaHaheniron_SpawnFragments
+name BgSpot00Hanebasi_DrawbridgeRiseAndFall
+name BgSpot07Taki_DoNothing
+name BombchuColorOriginal
+name BossDodongo_DeathCutscene
+name BossDodongo_DrawEffects
+name BossDodongo_Inhale
+name BossDodongo_LayDown
+name BossDodongo_OverrideLimbDraw
+name BossDodongo_PlayerPosCheck
+name BossDodongo_PlayerYawCheck
+name BossDodongo_PostLimbDraw
+name BossDodongo_Roll
+name BossDodongo_SetupDamaged
+name BossDodongo_SetupDeathCutscene
+name BossDodongo_SetupWalk
+name BossDodongo_UpdateEffects
+name BossDodongo_Vulnerable
+name BossFd2_ClawSwipe
+name BossFd2_DrawMane
+name BossFd2_OverrideLimbDraw
+name BossFd2_PostLimbDraw
+name BossFd2_SetupDamaged
+name BossFd2_SetupDeath
+name BossFd2_SetupEmerge
+name BossFd2_SetupVulnerable
+name BossFd2_SpawnDebris
+name BossFd2_SpawnSkullPiece
+name BossFd2_Vulnerable
+name BossFd_DrawBody
+name BossFd_DrawEffects
+name BossFd_Wait
+name BossGanon2_DrawEffects
+name BossGanon2_DrawShadowTexture
+name BossGanon2_GenShadowTexture
+name BossGanon2_OverrideLimbDraw
+name BossGanon2_PostLimbDraw
+name BossGanon2_PostLimbDraw2
+name BossGanon2_SetObjectSegment
+name BossGanon2_UpdateEffects
+name BossGanonEff_SpawnSparkle
+name BossGanon_ChargeBigMagic
+name BossGanon_Damaged
+name BossGanon_DrawBigMagicCharge
+name BossGanon_DrawDarkVortex
+name BossGanon_DrawEffects
+name BossGanon_DrawHandLightBall
+name BossGanon_DrawShadowTexture
+name BossGanon_DrawShock
+name BossGanon_DrawTriforce
+name BossGanon_GenShadowTexture
+name BossGanon_HitByLightBall
+name BossGanon_OverrideLimbDraw
+name BossGanon_PostLimbDraw
+name BossGanon_SetupDamaged
+name BossGanon_SetupDeathCutscene
+name BossGanon_SetupVulnerable
+name BossGanon_Vulnerable
+name BossGanondrof_Block
+name BossGanondrof_Charge
+name BossGanondrof_Death
+name BossGanondrof_GetClearPixelDList
+name BossGanondrof_GetNullDList
+name BossGanondrof_OverrideLimbDraw
+name BossGanondrof_PostLimbDraw
+name BossGanondrof_SetColliderPos
+name BossGanondrof_SetupDeath
+name BossGanondrof_SetupStunned
+name BossGanondrof_Stunned
+name BossGoma_CeilingIdle
+name BossGoma_CeilingMoveToCenter
+name BossGoma_CeilingPrepareSpawnGohmas
+name BossGoma_CeilingSpawnGohmas
+name BossGoma_EmptyDlist
+name BossGoma_FloorStunned
+name BossGoma_NoBackfaceCullingDlist
+name BossGoma_OverrideLimbDraw
+name BossGoma_SetupDefeated
+name BossGoma_SetupFallStruckDown
+name BossGoma_SetupFloorDamaged
+name BossGoma_SetupFloorStunned
+name BossMo_DrawEffects
+name BossMo_DrawWater
+name BossMo_SpawnDroplet
+name BossSst_DrawEffect
+name BossSst_HandReleasePlayer
+name BossSst_HandSetupDamage
+name BossSst_HandSetupFrozen
+name BossSst_HandSetupReel
+name BossSst_HandSetupRetreat
+name BossSst_HandSetupStunned
+name BossSst_HeadDamage
+name BossSst_HeadIntro
+name BossSst_HeadLurk
+name BossSst_HeadRecover
+name BossSst_HeadSetupDamage
+name BossSst_HeadSetupDamagedHand
+name BossSst_HeadSetupDeath
+name BossSst_HeadSetupStunned
+name BossSst_HeadStunned
+name BossSst_HeadThrash
+name BossSst_HeadUnfreezeHand
+name BossSst_HeadVulnerable
+name BossSst_IceShatter
+name BossSst_OverrideHeadDraw
+name BossSst_PostHeadDraw
+name BossTw_AddDotEffect
+name BossTw_AddPlayerFreezeEffect
+name BossTw_DeathCS
+name BossTw_DrawEffects
+name BossTw_FlyTo
+name BossTw_HitByBeam
+name BossTw_MergeCS
+name BossTw_OverrideLimbDraw
+name BossTw_PostLimbDraw
+name BossTw_SetupFlyTo
+name BossTw_SetupHitByBeam
+name BossTw_SetupSpin
+name BossTw_ShieldChargeDraw
+name BossTw_SpawnPortalDraw
+name BossTw_Spin
+name BossTw_TurnToPlayer
+name BossTw_TwinrovaChargeBlast
+name BossTw_TwinrovaDamage
+name BossTw_TwinrovaDeathCS
+name BossTw_TwinrovaMergeCS
+name BossTw_TwinrovaOverrideLimbDraw
+name BossTw_TwinrovaPostLimbDraw
+name BossTw_TwinrovaSetupSpin
+name BossTw_TwinrovaShootBlast
+name BossTw_TwinrovaSpin
+name BossTw_TwinrovaStun
+name BossTw_UpdateEffects
+name BossTw_Wait
+name BossVa_AttachToBody
+name BossVa_BariOverrideLimbDraw
+name BossVa_BariPostLimbDraw
+name BossVa_BodyOverrideLimbDraw
+name BossVa_BodyPostLimbDraw
+name BossVa_DrawDoor
+name BossVa_DrawEffects
+name BossVa_KillBari
+name BossVa_SetupBariPhase3Stunned
+name BossVa_SetupBodyDeath
+name BossVa_SetupSupportCut
+name BossVa_Spark
+name BossVa_SupportOverrideLimbDraw
+name BossVa_SupportPostLimbDraw
+name BossVa_ZapperOverrideLimbDraw
+name BossVa_ZapperPostLimbDraw
+name Bottom_HUD_Margin
+name CVarGetColor
+name CVarGetColor24
+name CVarGetFloat
+name CVarGetInteger
+name CVarSave
+name CVarSetInteger
+name Camera_BGCheck
+name Camera_BGCheckInfo
+name Camera_CalcAtDefault
+name Camera_CalcDefaultPitch
+name Camera_CalcDefaultYaw
+name Camera_CalcUpFromPitchYawRoll
+name Camera_ChangeSettingFlags
+name Camera_ClampDist
+name Camera_ClampLERPScale
+name Camera_CopyDataToRegs
+name Camera_CopyPREGToModeValues
+name Camera_DbgChangeMode
+name Camera_GetBgCamSetting
+name Camera_GetDataIdxForPoly
+name Camera_LERPCeilF
+name Camera_LERPCeilS
+name Camera_LERPCeilVec3f
+name Camera_PrintSettings
+name Camera_UpdateDistortion
+name Camera_UpdateHotRoom
+name Camera_UpdateInterface
+name Camera_UpdateWater
+name Camera_Vec3fVecSphGeoAdd
+name Camera_XZAngle
+name CanMaskSelect
+name CollisionCheck_AC
+name CollisionCheck_SetHitEffects
+name CollisionPoly_GetNormalF
+name D_80116068
+name D_8011D3B0
+name D_8011D3CC
+name D_8011D3F0
+name D_80126038
+name D_80126050
+name D_80126058
+name D_80126060
+name D_80126068
+name D_80126070
+name D_80126080
+name D_801260A4
+name D_80126184
+name D_80126190
+name D_80133340
+name D_8015BD7C
+name D_8015BD80
+name D_80160000
+name D_801614B8
+name D_8082AB8C
+name D_8082AB90
+name D_8082AB94
+name D_8082AB98
+name D_8082AB9C
+name D_8082ABA0
+name D_8082ABA4
+name D_8082B11C_all
+name D_8082B12C
+name D_8082B134
+name D_8082B138
+name D_8082B198
+name D_8082B1F8
+name D_80853914
+name D_80853D4C
+name D_80854190
+name D_80854350
+name D_80854358
+name D_80854360
+name D_80854368
+name D_80854370
+name D_80854378
+name D_80854398
+name D_808543A4
+name D_808543AC
+name D_808543B4
+name D_808543BC
+name D_808543C4
+name D_808543CC
+name D_808543D4
+name D_808543DC
+name D_80854488
+name D_808544B0
+name D_8085451C
+name D_80854528
+name D_80854548
+name D_8085456C
+name D_80854578
+name D_808545F0
+name D_80854600
+name D_808546F0
+name D_80854778
+name D_80854784
+name D_80854814
+name D_80854864
+name D_80854870
+name D_80854878
+name D_80854880
+name D_80854944
+name D_80854968
+name D_8085498C
+name D_80854998
+name D_8085499C
+name D_808549A4
+name D_80854A40
+name D_80854A80
+name D_80865B70
+name D_80865B7C
+name D_80865B88
+name D_80865B94
+name D_80865BA0
+name D_80865BAC
+name D_808994E0
+name D_808994F0
+name D_80899500
+name D_80906D78
+name D_80907074
+name D_80907080
+name D_8090717C
+name D_8090EB20
+name D_809105D8
+name D_80910608
+name D_80910638
+name D_8094A900
+name D_8094A90C
+name D_809A5100
+name DoorAna_GrabPlayer
+name DoorAna_SetupAction
+name EffectSsFhgFlash_DrawLightBall
+name EffectSsFhgFlash_UpdateLightBall
+name EnArrow_CarryActor
+name EnArrow_SetupAction
+name EnBomChu_Explode
+name EnBomChu_ModelToWorld
+name EnBomChu_SpawnRipples
+name EnBomChu_UpdateFloorPoly
+name EnBomChu_WaitForRelease
+name EnBoom_SetupAction
+name EnButte_SetupTransformIntoFairy
+name EnButte_SetupWaitToDie
+name EnButte_UpdateTransformationEffect
+name EnButte_WaitToDie
+name EnCow_CheckForEmptyBottle
+name EnCow_GiveMilkEnd
+name EnCow_Talk
+name EnCow_UpdateAnimation
+name EnDha_SetupTakeDamage
+name EnDntDemo_Results
+name EnDu_SetupAction
+name EnFloormas_SetupGrabLink
+name EnFloormas_SetupLand
+name EnFz_SetupMelt
+name EnGe1_CheckCarpentersFreed
+name EnGe1_CheckGate_GateOp
+name EnGe1_OfferOpen_GTGGuard
+name EnGe1_RefuseOpenNoCard_GTGGuard
+name EnGe1_SetNormalText
+name EnGe1_SetTalkAction
+name EnGe1_SpotPlayer
+name EnGe1_Wait_Archery
+name EnGe2_ChangeAction
+name EnGe2_CheckCarpentersFreed
+name EnGe2_ForceTalk
+name EnGe2_UpdateAfterTalk
+name EnGe2_UpdateFriendly
+name EnGe3_ChangeAction
+name EnGe3_ForceTalk
+name EnGe3_UpdateWhenNotTalking
+name EnGe3_WaitLookAtPlayer
+name EnGoroiwa_SpawnFragments
+name EnGoroiwa_UpdateCollider
+name EnGoroiwa_UpdateRotation
+name EnHorse_Draw
+name EnHorse_Update
+name EnIshi_Wait
+name EnMThunder_AdjustEnvLights
+name EnMThunder_EmptySpinAttack
+name EnMThunder_SetupAction
+name EnMThunder_UpdateSpinAttack
+name EnMm_ChangeAnim
+name EnRd_SetupAction
+name EnRd_SetupAttemptPlayerFreeze
+name EnRd_SetupGrab
+name EnRd_SetupIdle
+name EnRd_SetupStandUp
+name EnRd_SetupWalkToHome
+name EnRd_SetupWalkToParent
+name EnRd_SetupWalkToPlayer
+name EnRr_Approach
+name EnRr_GetMessage
+name EnRr_SetupDamage
+name EnRr_SetupDeath
+name EnWallmas_SetupTakePlayer
+name EnWood02_SpawnOffspring
+name Entrance_OverrideDynamicExit
+name Entrance_OverrideNextIndex
+name FB_WriteFramebufferSliceToCPU
+name FrameInterpolation_RecordActorPosRotMatrix
+name FrameInterpolation_RecordCloseChild
+name FrameInterpolation_RecordOpenChild
+name GameInteractor_DefenseModifier
+name GameInteractor_ExecuteOnActorInit
+name GameInteractor_ExecuteOnActorUpdate
+name GameInteractor_ExecuteOnBossDefeat
+name GameInteractor_ExecuteOnCameraState
+name GameInteractor_ExecuteOnExitGame
+name GameInteractor_ExecuteOnInterfaceUpdate
+name GameInteractor_ExecuteOnKaleidoscopeUpdate
+name GameInteractor_ExecuteOnOcarinaSongAction
+name GameInteractor_ExecuteOnPlayDestroy
+name GameInteractor_ExecuteOnPlayerBonk
+name GameInteractor_ExecuteOnPlayerFirstPersonControl
+name GameInteractor_ExecuteOnPlayerHealthChange
+name GameInteractor_ExecuteOnPlayerHoldUpShield
+name GameInteractor_ExecuteOnPlayerSetModels
+name GameInteractor_ExecuteOnPlayerSfx
+name GameInteractor_ExecuteOnPlayerShieldControl
+name GameInteractor_ExecuteOnSaleEndHooks
+name GameInteractor_ExecuteOnSceneSpawnActors
+name GameInteractor_ExecuteOnTransitionEndHooks
+name GameInteractor_GetDisableLedgeGrabsActive
+name GameInteractor_GetRandomBonksActive
+name GameInteractor_GetSlipperyFloorActive
+name GameInteractor_InvisibleLinkActive
+name GameInteractor_NoUIActive
+name GameInteractor_OneHitKOActive
+name GameInteractor_PacifistModeActive
+name GameInteractor_SecondCollisionUpdate
+name GameInteractor_Should
+name GameInteractor_ShouldActorInit
+name GameInteractor_ShouldActorUpdate
+name GameplayStats_SetTimestamp
+name GetUnixTimestamp
+name Gfx_RegisterBlendedTexture
+name Gfx_TextureCacheDelete
+name Gfx_TextureI8
+name Gfx_TextureIA8
+name Grotto_ForceGrottoReturn
+name Grotto_OverrideActorEntrance
+name Interface_DrawActionButton
+name Interface_DrawActionLabel
+name Interface_DrawEnemyHealthBar
+name Interface_DrawItemButtons
+name Interface_DrawLineupTick
+name Interface_DrawMagicBar
+name Interface_InitVertices
+name Interface_LoadActionLabel
+name IsItemCycling
+name ItemTable_Retrieve
+name ItemTable_RetrieveEntry
+name Item_GetSlot
+name KaleidoScope_DrawCursor
+name KaleidoScope_DrawDebugEditorText
+name KaleidoScope_DrawDigit
+name KaleidoScope_DrawDungeonMap
+name KaleidoScope_DrawEquipmentImage
+name KaleidoScope_DrawPageSections
+name KaleidoScope_DrawQuadTextureRGBA32
+name KaleidoScope_DrawWorldMap
+name KaleidoScope_QuadTextureIA4
+name KaleidoScope_QuadTextureIA8
+name KaleidoScope_ResetItemCycling
+name KaleidoScope_SetCursorVtx
+name KaleidoScope_SwitchPage
+name KaleidoScope_UpdateCursorSize
+name KaleidoScope_UpdateDungeonMap
+name KaleidoScope_UpdatePrompt
+name KaleidoScope_UpdateQuestStatusPoint
+name Left_HUD_Margin
+name LinkSpan_ActorDamage
+name LinkSpan_ActorDraw
+name LinkSpan_ActorHasExtendedHealth
+name LinkSpan_ActorInit
+name LinkSpan_ActorSettleDamage
+name LinkSpan_ActorUpdate
+name LinkSpan_CameraView
+name LinkSpan_CaptureDpadBackground
+name LinkSpan_CaptureItemButton
+name LinkSpan_DpadHudOwned
+name LinkSpan_EffectSwordSweep
+name LinkSpan_EffectTreeLeaf
+name LinkSpan_GetSyntheticItemAmmo
+name LinkSpan_IsSyntheticGetItem
+name LinkSpan_ItemButtonHidden
+name LinkSpan_KeepLensWithoutButton
+name LinkSpan_PauseEquipSelectorEnabled
+name LinkSpan_PlayDestroy
+name LinkSpan_PlayerAction
+name LinkSpan_PlayerCreated
+name LinkSpan_PlayerLedgeGrabAllowed
+name LinkSpan_PlayerLimbDraw
+name LinkSpan_PlayerLimbTransform
+name LinkSpan_PlayerMaskDraw
+name LinkSpan_PlayerQuadOwned
+name LinkSpan_PlayerQuadsResolved
+name LinkSpan_PlayerVoiceSfx
+name LinkSpan_RenderActorDraw
+name LinkSpan_RenderHasShadowReceivers
+name LinkSpan_RenderIsShadowReceiver
+name LinkSpan_RenderStateActive
+name LinkSpan_RenderToonActorsEnabled
+name LinkSpan_RenderWorldLights
+name Message_DecodeName
+name Message_DiscardDecoded
+name Message_DrawTextBox
+name Message_DrawTextJPN
+name Message_DrawTextboxIcon
+name Message_HandleChoiceSelection
+name Message_HasRawUnits
+name Message_RawControlUnits
+name Message_ResetOcarinaNoteState
+name Message_SetView
+name Mouse_HandleThirdPerson
+name OTRGetAspectRatio
+name OTRGetRectDimensionFromLeftEdge
+name ObjBean_FindFloor
+name ObjBean_InitCollider
+name ObjBean_InitDynaPoly
+name ObjBean_Move
+name ObjBean_SetupWaitForBean
+name ObjBean_SetupWaitForPlayer
+name ObjBean_SetupWaitForWater
+name ObjLightswitch_ClearSwitchFlag
+name ObjLightswitch_SetSwitchFlag
+name ObjLightswitch_SetupDisappearDelay
+name ObjLightswitch_SetupTurnOff
+name ObjLightswitch_SetupTurnOn
+name ObjectKankyo_Fairies
+name ObjectKankyo_InitBeams
+name ObjectKankyo_Lightning
+name ObjectKankyo_SetupAction
+name ObjectKankyo_Snow
+name ObjectKankyo_SunGraveSparkInit
+name Object_Spawn
+name PauseMapMark_Draw
+name Pause_DrawTriforceSpot
+name Play_RequestViewpointBgCam
+name Player_ActionHandler_Talk
+name Player_Action_808407CC
+name Player_Action_8084279C
+name Player_Action_808435C4
+name Player_Action_8084370C
+name Player_Action_8084377C
+name Player_Action_80844A44
+name Player_Action_80845668
+name Player_Action_80845CA4
+name Player_Action_80845EF8
+name Player_Action_80846050
+name Player_Action_80846120
+name Player_Action_80846260
+name Player_Action_80846408
+name Player_Action_8084D3E4
+name Player_Action_8084D610
+name Player_Action_8084D7C4
+name Player_Action_8084D84C
+name Player_Action_8084DAB4
+name Player_Action_8084DC48
+name Player_Action_8084E1EC
+name Player_Action_8084E30C
+name Player_Action_8084E368
+name Player_Action_8084E3C4
+name Player_Action_8084EAC0
+name Player_Action_8084EED8
+name Player_Action_8084EFC0
+name Player_Action_8084FB10
+name Player_Action_8084FBF4
+name Player_Action_8085063C
+name Player_Action_CsAction
+name Player_Action_ExchangeItem
+name Player_Action_Idle
+name Player_Action_WaitForCutscene
+name Player_AnimChangeFreeze
+name Player_AnimChangeLoopMorph
+name Player_AnimChangeLoopSlowMorph
+name Player_AnimChangeOnceMorph
+name Player_AnimChangeOnceMorphAdjusted
+name Player_AnimPlayLoop
+name Player_AnimPlayLoopAdjusted
+name Player_AnimPlayOnce
+name Player_AnimPlayOnceAdjusted
+name Player_ApplyFloorAndAgeSfxOffsets
+name Player_ApplyFloorSfxOffset
+name Player_CalcSpeedAndYawFromControlStick
+name Player_CanThrowCarriedActor
+name Player_CanUpdateItems
+name Player_CheckForIdleAnim
+name Player_DecelerateToZero
+name Player_DestroyHookshot
+name Player_DetachHeldActor
+name Player_DetectRumbleSecrets
+name Player_DrawVanillaMask
+name Player_FinishAnimMovement
+name Player_FinishItemChange
+name Player_FriendlyLockOnOrParallel
+name Player_GetSlopeDirection
+name Player_InflictDamageModified
+name Player_InitBoomerangIA
+name Player_InitBowOrSlingshotIA
+name Player_InitCommon
+name Player_InitDefaultIA
+name Player_InitDekuStickIA
+name Player_InitHammerIA
+name Player_InitHookshotIA
+name Player_InitItemActionWithAnim
+name Player_IsDroppingFish
+name Player_IsTalking
+name Player_IsZTargeting
+name Player_IsZTargetingWithHostileUpdate
+name Player_ItemIsInUse
+name Player_ItemIsItemAction
+name Player_PlayFloorSfx
+name Player_PlayFloorSfxByAge
+name Player_PlayJumpingSfx
+name Player_PlayLandingSfx
+name Player_PosVsWallLineTest
+name Player_ProcessControlStick
+name Player_PutAwayHeldItem
+name Player_RequestCameraSetting
+name Player_RequestQuake
+name Player_RequestRumble
+name Player_SetIntangibility
+name Player_SetInvulnerability
+name Player_SetParallel
+name Player_SetPendingFlag
+name Player_SetTurnAroundCamera
+name Player_SetUpperActionFunc
+name Player_SetupAction
+name Player_SetupActionPreserveItemAction
+name Player_SetupDismountLadder
+name Player_SetupTurnInPlace
+name Player_SetupWaitForPutAway
+name Player_SpawnFairy
+name Player_StartCsAction
+name Player_StartFishing
+name Player_StartTalking
+name Player_TryActionHandlerList
+name Player_TryActionInterrupt
+name Player_TryRoll
+name Player_UpdateBodyShock
+name Player_UpdateBunnyEars
+name Player_UpdateBurningDekuStick
+name Player_UpdateCamAndSeqModes
+name Player_UpdateHostileLockOn
+name Player_UpdateShapeYaw
+name Player_UpdateUpperBody
+name Player_WaitToFinishItemChange
+name Player_ZeroSpeedXZ
+name RandoKaleido_DrawMiscCollectibles
+name Randomizer_GetNextChildTradeItem
+name Randomizer_GetPrevChildTradeItem
+name Randomizer_GetSettingValue
+name ResourceGetDataByName
+name ResourceGetIsCustomByName
+name ResourceGetSizeByName
+name ResourceGetTexHeightByName
+name ResourceGetTexWidthByName
+name ResourceMgr_GetGameRegion
+name ResourceMgr_GetResourceDataByNameHandlingMQ
+name ResourceMgr_LoadGfxByName
+name ResourceMgr_LoadTexOrDListByName
+name ResourceMgr_LoadVtxByName
+name ResourceMgr_PatchGfxByName
+name ResourceMgr_TexIsRaw
+name ResourceMgr_UnpatchGfxByName
+name RetrieveGetItemIDFromItemID
+name RetrieveRandomizerGetFromItemID
+name Return_Item
+name Right_HUD_Margin
+name Save_SaveFile
+name SetActorListIndex
+name SetCameraManual
+name SwitchAge
+name TitleCard_Draw
+name TitleCard_Update
+name Top_HUD_Margin
+name VisMono_Destroy
+name [data]z_bg_ice_shelter.c!sInitChain
+name [data]z_bg_spot07_taki.c!sInitChain
+name [data]z_boss_ganon.c!sZeroVec
+name [data]z_boss_ganon2.c!sEyeTextures
+name [data]z_boss_sst.c!sHead
+name [data]z_boss_tw.c!sEyeTextures
+name [data]z_boss_va.c!sEffects
+name [data]z_boss_va.c!sZeroVec
+name [data]z_en_arrow.c!sColliderInit
+name [data]z_en_arrow.c!sInitChain
+name [data]z_en_boom.c!sInitChain
+name [data]z_en_boom.c!sQuadInit
+name [data]z_en_du.c!sAnimationInfo
+name [data]z_en_ge2.c!sCylinderInit
+name [data]z_en_ge3.c!sCylinderInit
+name [data]z_en_m_thunder.c!sCylinderInit
+name [data]z_en_wood02.c!sCylinderInit
+name [data]z_en_wood02.c!sInitChain
+name [data]z_obj_bean.c!sInitChain
+name [data]z_obj_lightswitch.c!sColliderJntSphInit
+name [data]z_player.c!sItemButtons
+name [data]z_player_lib.c!sEyeTextures
+name [data]z_player_lib.c!sMouthTextures
+name [data]z_player_lib.c!sTunicColors
+name [data]z_player_lib.c!sZeroVec
+name _gAmmoDigit0Tex
+name digitTextures
+name disableBetaQuest
+name fontMap
+name fontMapSize
+name freqMultiplier
+name func_80043ABC
+name func_80044ADC
+name func_800458D4
+name func_80045B08
+name func_80046E20
+name func_80082644
+name func_80082850
+name func_8008A994
+name func_80090A28
+name func_800BC88C
+name func_808237B4
+name func_80823A0C
+name func_808265BC
+name func_80832224
+name func_80832318
+name func_80832340
+name func_80832440
+name func_80832564
+name func_80832630
+name func_808328EC
+name func_80832CB0
+name func_808332B8
+name func_808332E4
+name func_808334B4
+name func_808334E4
+name func_80833528
+name func_808335B0
+name func_808335F4
+name func_80833C3C
+name func_8083499C
+name func_80834B5C
+name func_80834E44
+name func_80834E7C
+name func_80834F2C
+name func_80834FBC
+name func_80835588
+name func_80835644
+name func_80835688
+name func_808357E8
+name func_80835C08
+name func_80836AB8
+name func_80837530
+name func_808377DC
+name func_80837818
+name func_80837B18
+name func_80837B60
+name func_8083816C
+name func_808389E8
+name func_80838E70
+name func_80838F5C
+name func_808396F4
+name func_8083973C
+name func_80839F90
+name func_80839FFC
+name func_8083A060
+name func_8083A098
+name func_8083A0D4
+name func_8083A360
+name func_8083A3B0
+name func_8083A40C
+name func_8083A434
+name func_8083A4A8
+name func_8083A5C4
+name func_8083A9B8
+name func_8083AD4C
+name func_8083AE40
+name func_8083B010
+name func_8083BBA0
+name func_8083C0B8
+name func_8083C0E8
+name func_8083C148
+name func_8083C484
+name func_8083C50C
+name func_8083C61C
+name func_8083C6B8
+name func_8083C858
+name func_8083CFA8
+name func_8083D0A8
+name func_8083D330
+name func_8083DB98
+name func_8083DDC8
+name func_8083DF68
+name func_8083E4C4
+name func_8083EC18
+name func_8083F360
+name func_8083F524
+name func_8083F72C
+name func_8083F9D0
+name func_8083FAB8
+name func_8083FB14
+name func_8083FB7C
+name func_8083FBC0
+name func_8083FFB8
+name func_8084021C
+name func_80841EE4
+name func_8084269C
+name func_8084285C
+name func_80842964
+name func_80842A28
+name func_80842AC4
+name func_80842B7C
+name func_80842CF0
+name func_80842D20
+name func_80843AE8
+name func_80843E14
+name func_8084409C
+name func_80845C68
+name func_80847298
+name func_8084B000
+name func_8084B3CC
+name func_8084B4D4
+name func_8084B840
+name func_8084BEE4
+name func_8084C9BC
+name func_8084CBF4
+name func_8084FF7C
+name func_80852944
+name func_80852F38
+name func_80853080
+name func_808C1554
+name func_808C1554_Raw
+name func_808C17C8
+name func_808C4F6C
+name func_808C50A8
+name func_808FD080
+name func_808FD27C
+name func_808FF898
+name func_808FFC84
+name func_808FFEBC
+name func_808FFF90
+name func_808FFFE0
+name func_809000A0
+name func_80900104
+name func_80900210
+name func_80900818
+name func_80900890
+name func_80901020
+name func_8090120C
+name func_80902348
+name func_80903F38
+name func_80904108
+name func_80904340
+name func_8090464C
+name func_80904D88
+name func_80904FC8
+name func_8090523C
+name func_80905674
+name func_80941BC0
+name func_80942180
+name func_809426F0
+name func_80942C70
+name func_80943028
+name func_80944C50
+name func_809B3CEC
+name func_809B45E0
+name func_809FE890
+name func_80A4E3EC
+name func_80A541FC
+name func_80A5427C
+name func_80A54954
+name func_80B0CCF4
+name func_80B0CEA8
+name gAmmoItems
+name gAreaGsFlags
+name gCurrentItemCyclingSlot
+name gEquipAgeReqs
+name gItemIconDD
+name gItemIconWidth
+name gLinkSpanEngineExtended
+name gPauseLinkFrameBuffer
+name gPlayState
+name gPlayVisMono
+name lusprintf
+name mapNameTextures
+name osGetCount
+name playerFloorPoly
+name sACResetFuncs
+name sActionHandlerList8
+name sActionModelGroups
+name sAgeProperties
+name sAllAmmoVtxOffset
+name sAnimationInfoFix
+name sAudioSeqCmds
+name sBeanSpeeds
+name sBodyColor
+name sBodyState
+name sBodyStatic
+name sBootDListGroups
+name sBootData
+name sBottleColors
+name sBottleDLists
+name sBowStringData
+name sBreakSoundDurations
+name sBreakSounds
+name sBunnyEarKinematics
+name sButtonStatusSave
+name sCButtonPosX
+name sCButtonPosY
+name sCameraFunctionNames
+name sCameraFunctions
+name sCameraInterfaceFlags
+name sCameraModeNames
+name sCameraSettingNames
+name sCameraSettings
+name sCape
+name sClearPixelTex16
+name sClearPixelTex32
+name sContinuePromptTexs
+name sControlInput
+name sControlStickMagnitude
+name sConveyorSpeed
+name sConveyorYaw
+name sCsState
+name sCueToCsActionMap
+name sCycleAButtonVtx
+name sCycleCircleVtx
+name sCycleExtraItemVtx
+name sCylinder1Init
+name sCylinder2Init
+name sDListsLodOffset
+name sDeadLimbLifetime
+name sDecayTex
+name sDisplayNextMessageAsEnglish
+name sDoorState
+name sDustSpawnFuncs
+name sEnvHazard
+name sEnvHazardActive
+name sEnvType
+name sEquipAnimTimer
+name sEquipMoveTimer
+name sEquipState
+name sEquipTimer
+name sEquipmentItemOffsets
+name sEquipmentTexs
+name sExplosiveInfos
+name sEyeMouthIndexes
+name sFidgetAnimations
+name sFightPhase
+name sFirstPersonForearmDLs
+name sFirstPersonLeftForearmDLs
+name sFirstPersonLeftHandDLs
+name sFirstPersonRightHandHoldingWeaponDLs
+name sFirstPersonRightShoulderDLs
+name sFloorConveyorSpeeds
+name sFloorShapePitch
+name sFloorType
+name sFraMessageEntryTablePtr
+name sFragmentSpawnFuncs
+name sFreezeState
+name sGameOverTexs
+name sGauntletColors
+name sGerMessageEntryTablePtr
+name sGetItemRefPos
+name sGrottoEntrances
+name sHBAScoreDigits
+name sHBAScoreTier
+name sHandState
+name sHands
+name sHeldItemButtonIsHeldDown
+name sInDungeonScene
+name sInteractWallCheckResult
+name sInvWaterSpeedFactor
+name sIsFloorConveyor
+name sIsSpawned
+name sItemChangeInfo
+name sItemChangeTypes
+name sJpnMessageEntryTablePtr
+name sJumpAttackDmgFlags
+name sKillBari
+name sKotakePtr
+name sKoumePtr
+name sLastLanguage
+name sLastPlayedSong
+name sLavaFloorModifiedTex
+name sLavaFloorModifiedTexRaw
+name sLeeverAngles
+name sLeeverDists
+name sLeftHandArrowVec3
+name sLeftHandType
+name sLeftRightFootLimbModelFootPos
+name sLinkSpanGameplayLimbs
+name sLitTorchCount
+name sMagicBorder
+name sMagicBorder_ori
+name sMagicSpellCosts
+name sMapTexs
+name sMaskTex16x16
+name sMaskTex16x32
+name sMaskTex32x16
+name sMaskTex8x16
+name sMaskTex8x32
+name sMaskTexLava
+name sMaxUpgradeValues
+name sMeleeWeaponLengths
+name sMorphaTent1
+name sMorphaTent2
+name sNextTextId
+name sOOBTimer
+name sOcarinaButtonIndexBuf
+name sOcarinaButtonIndexBufLen
+name sOcarinaButtonIndexBufPos
+name sOcarinaNoteABtnEnv
+name sOcarinaNoteABtnPrim
+name sOcarinaNoteCBtnEnv
+name sOcarinaNoteCBtnPrim
+name sOcarinaNoteCDownBtnPrim
+name sOcarinaNoteCLeftBtnPrim
+name sOcarinaNoteCRightBtnPrim
+name sOcarinaNoteCUpBtnPrim
+name sOcarinaNotesAlphaValues
+name sOcarinaSongBitFlags
+name sPauseModelGroupBySword
+name sPhase2Timer
+name sPhase3StopMoving
+name sPhase4HP
+name sPlayerDListGroups
+name sPlayerFocusOffsetFromHead
+name sPlayerPreRender
+name sPlayerRightHandClosedDLs
+name sPlayerRightHandOpenDLs
+name sPreRenderCvg
+name sPrevFloorProperty
+name sPromptChoiceTexs
+name sQuestStatusTexs
+name sRestrictionFlags
+name sResultTable
+name sResultValues
+name sReturnEntranceGroupData
+name sReturnEntranceGroupIndices
+name sRightHandLimbModelShieldQuadVertices
+name sRightHandType
+name sRollAnimSfxList
+name sRoomDrawHandlers
+name sRowFirstSections
+name sSaveConfirmationTexs
+name sSavePromptTexs
+name sSaveTexs
+name sSavedCurrentMask
+name sSectionPositions
+name sSelectItemTexs
+name sSeqCmdWrPos
+name sSetupDL_80125A60
+name sSfxIds
+name sShapeYawToTouchedWall
+name sSheathDLs
+name sSheathLimbModelShieldOnBackPos
+name sSheathLimbModelShieldOnBackZyxRot
+name sSheathLimbModelShieldQuadVertices
+name sSheathWithSwordDLs
+name sShieldFireCharge
+name sShieldIceCharge
+name sSlotCycleActiveAnimTimer
+name sSlotItems
+name sSoundBankFreeListStart
+name sSoundBankListEnd
+name sSoundRequestReadIndex
+name sSoundRequests
+name sSpawnAngle
+name sSpawnCos
+name sSpawnDistance
+name sSpawnSin
+name sSpinAttackDmgFlags
+name sStartModeFuncs
+name sStaticColor
+name sSwordTypes
+name sTextBoxNum
+name sTextFade
+name sTextIsCredits
+name sTextTriggers
+name sTextboxSkipped
+name sTouchedWallFlags
+name sTransitionFillTimer
+name sTrnsnUnk
+name sTwinrovaPtr
+name sUpdateCameraDirection
+name sUpperBodyIsBusy
+name sUpperBodyLimbCopyMap
+name sUseHeldItem
+name sWaterConveyorSpeeds
+name sWaterSpeedFactor
+name sWindowShatterTex
+name sWorldYawToTouchedWall
+name sYDistToFloor
+name sequenceMap
+name sequenceMapSize
+patch Actor_DisableLens soh/src/code/z_actor.c
+patch Actor_Draw soh/src/code/z_actor.c
+patch Actor_DrawAll soh/src/code/z_actor.c
+patch Actor_DrawLensActors soh/src/code/z_actor.c
+patch Actor_DrawListEntry soh/src/code/z_actor.c
+patch Actor_OfferGetItem soh/src/code/z_actor.c
+patch Actor_UpdateAll soh/src/code/z_actor.c
+patch Actor_UpdatePos soh/src/code/z_actor.c
+patch ArmsHook_Destroy soh/src/overlays/actors/ovl_Arms_Hook/z_arms_hook.c
+patch ArmsHook_Draw soh/src/overlays/actors/ovl_Arms_Hook/z_arms_hook.c
+patch ArmsHook_Shoot soh/src/overlays/actors/ovl_Arms_Hook/z_arms_hook.c
+patch ArmsHook_Update soh/src/overlays/actors/ovl_Arms_Hook/z_arms_hook.c
+patch ArmsHook_Wait soh/src/overlays/actors/ovl_Arms_Hook/z_arms_hook.c
+patch AudioMgr_CreateNextAudioBuffer soh/src/code/code_800E4FE0.c
+patch Audio_ProcessSoundRequest soh/src/code/code_800F7260.c
+patch Audio_QueueSeqCmd soh/src/code/code_800F9280.c
+patch BgCheck_CheckWallImpl soh/src/code/z_bgcheck.c
+patch BgHakaTrap_FanBlade_UpdateFanRotation soh/src/overlays/actors/ovl_Bg_Haka_Trap/z_bg_haka_trap.c
+patch BgHeavyBlock_Update soh/src/overlays/actors/ovl_Bg_Heavy_Block/z_bg_heavy_block.c
+patch BgHidanDalm_Shrink soh/src/overlays/actors/ovl_Bg_Hidan_Dalm/z_bg_hidan_dalm.c
+patch BgHidanDalm_Wait soh/src/overlays/actors/ovl_Bg_Hidan_Dalm/z_bg_hidan_dalm.c
+patch BgIceShelter_Destroy soh/src/overlays/actors/ovl_Bg_Ice_Shelter/z_bg_ice_shelter.c
+patch BgIceShelter_Draw soh/src/overlays/actors/ovl_Bg_Ice_Shelter/z_bg_ice_shelter.c
+patch BgIceShelter_Idle soh/src/overlays/actors/ovl_Bg_Ice_Shelter/z_bg_ice_shelter.c
+patch BgIceShelter_Init soh/src/overlays/actors/ovl_Bg_Ice_Shelter/z_bg_ice_shelter.c
+patch BgIceShelter_SetupMelt soh/src/overlays/actors/ovl_Bg_Ice_Shelter/z_bg_ice_shelter.c
+patch BgJyaBlock_Update soh/src/overlays/actors/ovl_Bg_Jya_Block/z_bg_jya_block.c
+patch BgJyaGoroiwa_Update soh/src/overlays/actors/ovl_Bg_Jya_Goroiwa/z_bg_jya_goroiwa.c
+patch BgJyaHaheniron_Update soh/src/overlays/actors/ovl_Bg_Jya_Haheniron/z_bg_jya_haheniron.c
+patch BgSpot07Taki_Draw soh/src/overlays/actors/ovl_Bg_Spot07_Taki/z_bg_spot07_taki.c
+patch BgSpot07Taki_Init soh/src/overlays/actors/ovl_Bg_Spot07_Taki/z_bg_spot07_taki.c
+patch BossDodongo_Draw soh/src/overlays/actors/ovl_Boss_Dodongo/z_boss_dodongo.c
+patch BossDodongo_Update soh/src/overlays/actors/ovl_Boss_Dodongo/z_boss_dodongo.c
+patch BossDodongo_UpdateDamage soh/src/overlays/actors/ovl_Boss_Dodongo/z_boss_dodongo.c
+patch BossFd2_CollisionCheck soh/src/overlays/actors/ovl_Boss_Fd2/z_boss_fd2.c
+patch BossFd2_Draw soh/src/overlays/actors/ovl_Boss_Fd2/z_boss_fd2.c
+patch BossFd2_Wait soh/src/overlays/actors/ovl_Boss_Fd2/z_boss_fd2.c
+patch BossFd_CollisionCheck soh/src/overlays/actors/ovl_Boss_Fd/z_boss_fd.c
+patch BossFd_Draw soh/src/overlays/actors/ovl_Boss_Fd/z_boss_fd.c
+patch BossGanon2_CollisionCheck soh/src/overlays/actors/ovl_Boss_Ganon2/z_boss_ganon2.c
+patch BossGanon2_Draw soh/src/overlays/actors/ovl_Boss_Ganon2/z_boss_ganon2.c
+patch BossGanon2_Update soh/src/overlays/actors/ovl_Boss_Ganon2/z_boss_ganon2.c
+patch BossGanon_Draw soh/src/overlays/actors/ovl_Boss_Ganon/z_boss_ganon.c
+patch BossGanon_UpdateDamage soh/src/overlays/actors/ovl_Boss_Ganon/z_boss_ganon.c
+patch BossGanondrof_CollisionCheck soh/src/overlays/actors/ovl_Boss_Ganondrof/z_boss_ganondrof.c
+patch BossGanondrof_Draw soh/src/overlays/actors/ovl_Boss_Ganondrof/z_boss_ganondrof.c
+patch BossGanondrof_Update soh/src/overlays/actors/ovl_Boss_Ganondrof/z_boss_ganondrof.c
+patch BossGoma_Draw soh/src/overlays/actors/ovl_Boss_Goma/z_boss_goma.c
+patch BossGoma_PostLimbDraw soh/src/overlays/actors/ovl_Boss_Goma/z_boss_goma.c
+patch BossGoma_UpdateHit soh/src/overlays/actors/ovl_Boss_Goma/z_boss_goma.c
+patch BossMo_CoreCollisionCheck soh/src/overlays/actors/ovl_Boss_Mo/z_boss_mo.c
+patch BossMo_DrawCore soh/src/overlays/actors/ovl_Boss_Mo/z_boss_mo.c
+patch BossSst_DrawHead soh/src/overlays/actors/ovl_Boss_Sst/z_boss_sst.c
+patch BossSst_HandCollisionCheck soh/src/overlays/actors/ovl_Boss_Sst/z_boss_sst.c
+patch BossSst_HeadCollisionCheck soh/src/overlays/actors/ovl_Boss_Sst/z_boss_sst.c
+patch BossTw_Draw soh/src/overlays/actors/ovl_Boss_Tw/z_boss_tw.c
+patch BossTw_TwinrovaDraw soh/src/overlays/actors/ovl_Boss_Tw/z_boss_tw.c
+patch BossTw_TwinrovaUpdate soh/src/overlays/actors/ovl_Boss_Tw/z_boss_tw.c
+patch BossTw_Update soh/src/overlays/actors/ovl_Boss_Tw/z_boss_tw.c
+patch BossVa_BariPhase2Attack soh/src/overlays/actors/ovl_Boss_Va/z_boss_va.c
+patch BossVa_BariPhase3Attack soh/src/overlays/actors/ovl_Boss_Va/z_boss_va.c
+patch BossVa_BodyPhase4 soh/src/overlays/actors/ovl_Boss_Va/z_boss_va.c
+patch BossVa_Draw soh/src/overlays/actors/ovl_Boss_Va/z_boss_va.c
+patch BossVa_SupportAttached soh/src/overlays/actors/ovl_Boss_Va/z_boss_va.c
+patch Camera_ChangeDataIdx soh/src/code/z_camera.c
+patch Camera_Free soh/src/code/z_camera.c
+patch Camera_KeepOn4 soh/src/code/z_camera.c
+patch Camera_Normal1 soh/src/code/z_camera.c
+patch Camera_Update soh/src/code/z_camera.c
+patch CollisionCheck_AT soh/src/code/z_collision_check.c
+patch CollisionCheck_ApplyDamage soh/src/code/z_collision_check.c
+patch CollisionCheck_GetSwordDamage soh/src/code/z_collision_check.c
+patch CollisionCheck_SetAC soh/src/code/z_collision_check.c
+patch DoorAna_WaitOpen soh/src/overlays/actors/ovl_Door_Ana/z_door_ana.c
+patch EffectSsFhgFlash_DrawShock soh/src/overlays/effects/ovl_Effect_Ss_Fhg_Flash/z_eff_ss_fhg_flash.c
+patch EffectSsFhgFlash_Init soh/src/overlays/effects/ovl_Effect_Ss_Fhg_Flash/z_eff_ss_fhg_flash.c
+patch EffectSsFhgFlash_UpdateShock soh/src/overlays/effects/ovl_Effect_Ss_Fhg_Flash/z_eff_ss_fhg_flash.c
+patch EffectSs_Spawn soh/src/code/z_effect_soft_sprite.c
+patch EnArrow_Destroy soh/src/overlays/actors/ovl_En_Arrow/z_en_arrow.c
+patch EnArrow_Draw soh/src/overlays/actors/ovl_En_Arrow/z_en_arrow.c
+patch EnArrow_Fly soh/src/overlays/actors/ovl_En_Arrow/z_en_arrow.c
+patch EnArrow_Init soh/src/overlays/actors/ovl_En_Arrow/z_en_arrow.c
+patch EnArrow_Shoot soh/src/overlays/actors/ovl_En_Arrow/z_en_arrow.c
+patch EnArrow_Update soh/src/overlays/actors/ovl_En_Arrow/z_en_arrow.c
+patch EnBomChu_Draw soh/src/overlays/actors/ovl_En_Bom_Chu/z_en_bom_chu.c
+patch EnBomChu_Move soh/src/overlays/actors/ovl_En_Bom_Chu/z_en_bom_chu.c
+patch EnBomChu_Update soh/src/overlays/actors/ovl_En_Bom_Chu/z_en_bom_chu.c
+patch EnBom_Draw soh/src/overlays/actors/ovl_En_Bom/z_en_bom.c
+patch EnBoom_Draw soh/src/overlays/actors/ovl_En_Boom/z_en_boom.c
+patch EnBoom_Fly soh/src/overlays/actors/ovl_En_Boom/z_en_boom.c
+patch EnBoom_Init soh/src/overlays/actors/ovl_En_Boom/z_en_boom.c
+patch EnButte_TransformIntoFairy soh/src/overlays/actors/ovl_En_Butte/z_en_butte.c
+patch EnCow_GiveMilk soh/src/overlays/actors/ovl_En_Cow/z_en_cow.c
+patch EnCow_GiveMilkWait soh/src/overlays/actors/ovl_En_Cow/z_en_cow.c
+patch EnCow_Idle soh/src/overlays/actors/ovl_En_Cow/z_en_cow.c
+patch EnDha_Wait soh/src/overlays/actors/ovl_En_Dha/z_en_dha.c
+patch EnDntDemo_Judge soh/src/overlays/actors/ovl_En_Dnt_Demo/z_en_dnt_demo.c
+patch EnEncount1_SpawnLeevers soh/src/overlays/actors/ovl_En_Encount1/z_en_encount1.c
+patch EnFloormas_JumpAtLink soh/src/overlays/actors/ovl_En_Floormas/z_en_floormas.c
+patch EnGe1_CheckForCard_GTGGuard soh/src/overlays/actors/ovl_En_Ge1/z_en_ge1.c
+patch EnGe1_WatchForAndSensePlayer soh/src/overlays/actors/ovl_En_Ge1/z_en_ge1.c
+patch EnGe1_WatchForPlayerFrontOnly soh/src/overlays/actors/ovl_En_Ge1/z_en_ge1.c
+patch EnGe2_Init soh/src/overlays/actors/ovl_En_Ge2/z_en_ge2.c
+patch EnGe2_SetupCapturePlayer soh/src/overlays/actors/ovl_En_Ge2/z_en_ge2.c
+patch EnGe3_Init soh/src/overlays/actors/ovl_En_Ge3/z_en_ge3.c
+patch EnGoroiwa_Update soh/src/overlays/actors/ovl_En_Goroiwa/z_en_goroiwa.c
+patch EnIshi_Update soh/src/overlays/actors/ovl_En_Ishi/z_en_ishi.c
+patch EnItem00_Update soh/src/code/z_en_item00.c
+patch EnMThunder_ChargingSpinAttack soh/src/overlays/actors/ovl_En_M_Thunder/z_en_m_thunder.c
+patch EnMThunder_Draw soh/src/overlays/actors/ovl_En_M_Thunder/z_en_m_thunder.c
+patch EnMThunder_Init soh/src/overlays/actors/ovl_En_M_Thunder/z_en_m_thunder.c
+patch EnMThunder_SpinAttacking soh/src/overlays/actors/ovl_En_M_Thunder/z_en_m_thunder.c
+patch EnMThunder_Update soh/src/overlays/actors/ovl_En_M_Thunder/z_en_m_thunder.c
+patch EnRd_Grab soh/src/overlays/actors/ovl_En_Rd/z_en_rd.c
+patch EnRd_Idle soh/src/overlays/actors/ovl_En_Rd/z_en_rd.c
+patch EnRd_WalkToPlayer soh/src/overlays/actors/ovl_En_Rd/z_en_rd.c
+patch EnRr_SetupReleasePlayer soh/src/overlays/actors/ovl_En_Rr/z_en_rr.c
+patch EnWallmas_Drop soh/src/overlays/actors/ovl_En_Wallmas/z_en_wallmas.c
+patch EnWood02_Init soh/src/overlays/actors/ovl_En_Wood02/z_en_wood02.c
+patch Enemy_StartFinishingBlow soh/src/code/z_actor.c
+patch Health_ChangeBy soh/src/code/z_parameter.c
+patch Interface_Draw soh/src/code/z_parameter.c
+patch Interface_DrawAmmoCount soh/src/code/z_parameter.c
+patch Interface_DrawItemIconTexture soh/src/code/z_parameter.c
+patch Interface_LoadItemIcon1 soh/src/code/z_parameter.c
+patch Interface_LoadItemIcon2 soh/src/code/z_parameter.c
+patch Interface_SetSceneRestrictions soh/src/code/z_parameter.c
+patch Interface_Update soh/src/code/z_parameter.c
+patch Interface_UpdateMagicBar soh/src/code/z_parameter.c
+patch Inventory_HasEmptyBottleSlot soh/src/code/z_parameter.c
+patch Inventory_UpdateBottleItem soh/src/code/z_parameter.c
+patch ItemInSlotUsesAmmo soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch Item_CheckObtainability soh/src/code/z_parameter.c
+patch Item_Give soh/src/code/z_parameter.c
+patch KaleidoScope_DrawAmmoCount soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch KaleidoScope_DrawDebugEditor soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_debug.c
+patch KaleidoScope_DrawEquipment soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_equipment.c
+patch KaleidoScope_DrawInfoPanel soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_scope_PAL.c
+patch KaleidoScope_DrawItemCycleExtras soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch KaleidoScope_DrawItemCycles soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch KaleidoScope_DrawItemSelect soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch KaleidoScope_DrawPages soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_scope_PAL.c
+patch KaleidoScope_DrawPlayerWork soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_equipment.c
+patch KaleidoScope_DrawQuestStatus soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_collect.c
+patch KaleidoScope_HandleItemCycleExtras soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch KaleidoScope_HandleItemCycles soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch KaleidoScope_HandlePageToggles soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_scope_PAL.c
+patch KaleidoScope_InitVertices soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_scope_PAL.c
+patch KaleidoScope_SetDefaultCursor soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_scope_PAL.c
+patch KaleidoScope_SetupItemEquip soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch KaleidoScope_Update soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_scope_PAL.c
+patch KaleidoScope_UpdateItemEquip soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch KaleidoScope_UpdateNamePanel soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_scope_PAL.c
+patch LinkSpan_DrawEquipChoice soh/src/overlays/misc/ovl_kaleido_scope/z_kaleido_item.c
+patch LinkSpan_FilterPlayerInput soh/soh/native/OotNativeEngine.cpp
+patch Magic_RequestChange soh/src/code/z_parameter.c
+patch Math_Vec3f_Yaw soh/src/code/z_lib.c
+patch Message_Decode soh/src/code/z_message_PAL.c
+patch Message_DecodeChecked soh/src/code/z_message_PAL.c
+patch Message_DecodeJPN soh/src/code/z_message_PAL.c
+patch Message_DrawItemIcon soh/src/code/z_message_PAL.c
+patch Message_DrawMain soh/src/code/z_message_PAL.c
+patch Message_LoadItemIcon soh/src/code/z_message_PAL.c
+patch ObjBean_FollowPath soh/src/overlays/actors/ovl_Obj_Bean/z_obj_bean.c
+patch ObjBean_Init soh/src/overlays/actors/ovl_Obj_Bean/z_obj_bean.c
+patch ObjBean_SetupPath soh/src/overlays/actors/ovl_Obj_Bean/z_obj_bean.c
+patch ObjBean_SetupPathCount soh/src/overlays/actors/ovl_Obj_Bean/z_obj_bean.c
+patch ObjLightswitch_Destroy soh/src/overlays/actors/ovl_Obj_Lightswitch/z_obj_lightswitch.c
+patch ObjLightswitch_InitCollider soh/src/overlays/actors/ovl_Obj_Lightswitch/z_obj_lightswitch.c
+patch ObjLightswitch_Off soh/src/overlays/actors/ovl_Obj_Lightswitch/z_obj_lightswitch.c
+patch ObjLightswitch_On soh/src/overlays/actors/ovl_Obj_Lightswitch/z_obj_lightswitch.c
+patch ObjLightswitch_SetupOff soh/src/overlays/actors/ovl_Obj_Lightswitch/z_obj_lightswitch.c
+patch ObjOshihiki_StrongEnough soh/src/overlays/actors/ovl_Obj_Oshihiki/z_obj_oshihiki.c
+patch ObjSyokudai_Draw soh/src/overlays/actors/ovl_Obj_Syokudai/z_obj_syokudai.c
+patch ObjSyokudai_Update soh/src/overlays/actors/ovl_Obj_Syokudai/z_obj_syokudai.c
+patch ObjectKankyo_DrawSnow soh/src/overlays/actors/ovl_Object_Kankyo/z_object_kankyo.c
+patch ObjectKankyo_Init soh/src/overlays/actors/ovl_Object_Kankyo/z_object_kankyo.c
+patch Play_Destroy soh/src/code/z_play.c
+patch Play_DrawOverlayElements soh/src/code/z_play.c
+patch Play_Update soh/src/code/z_play.c
+patch Player_ActionHandler_10 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ActionHandler_11 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ActionHandler_12 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ActionHandler_13 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ActionHandler_2 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ActionHandler_3 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ActionHandler_7 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ActionHandler_Roll soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ActionToMeleeWeapon soh/src/code/z_player_lib.c
+patch Player_ActionToModelGroup soh/src/code/z_player_lib.c
+patch Player_Action_80842180 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_80843188 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_80843CEC soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_8084411C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_80844AF4 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_8084B1D8 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_8084B898 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_8084B9E4 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_8084BF1C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_8084CC98 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_808502D0 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_808507F4 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_Roll soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_SlideOnSlope soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Action_Talk soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Draw soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_DrawGameplay soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_DrawHookshotReticle soh/src/code/z_player_lib.c
+patch Player_DrawImpl soh/src/code/z_player_lib.c
+patch Player_DrawPauseImpl soh/src/code/z_player_lib.c
+patch Player_GetEnvironmentalHazard soh/src/code/z_player_lib.c
+patch Player_GetHeight soh/src/code/z_actor.c
+patch Player_GetIdleAnim soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_GetItemOnButton soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_GetMeleeWeaponHeld soh/src/code/z_player_lib.c
+patch Player_GetMovementSpeedAndYaw soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_GetStrength soh/src/code/z_player_lib.c
+patch Player_HandleExitsAndVoids soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_HandleSlopes soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_HasMirrorShieldEquipped soh/src/code/z_player_lib.c
+patch Player_HasMirrorShieldSetToDraw soh/src/code/z_player_lib.c
+patch Player_HoldsBow soh/src/code/z_player_lib.c
+patch Player_HoldsTwoHandedWeapon soh/src/code/z_player_lib.c
+patch Player_InflictDamage soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Init soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_InitExplosiveIA soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_InitItemAction soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_IsChildWithHylianShield soh/src/code/z_player_lib.c
+patch Player_IsCustomLinkModel soh/src/code/z_player_lib.c
+patch Player_ItemToItemAction soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_OverrideLimbDrawGameplayCommon soh/src/code/z_player_lib.c
+patch Player_OverrideLimbDrawGameplayDefault soh/src/code/z_player_lib.c
+patch Player_OverrideLimbDrawGameplayFirstPerson soh/src/code/z_player_lib.c
+patch Player_OverrideLimbDrawPause soh/src/code/z_player_lib.c
+patch Player_PlaySfx soh/src/code/z_actor.c
+patch Player_PlaySteppingSfx soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_PlayVoiceSfx soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_PostLimbDrawGameplay soh/src/code/z_player_lib.c
+patch Player_ProcessAnimSfxList soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ProcessItemButtons soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_ProcessSceneCollision soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_SetBootData soh/src/code/z_player_lib.c
+patch Player_SetModelGroup soh/src/code/z_player_lib.c
+patch Player_SetModels soh/src/code/z_player_lib.c
+patch Player_SetModelsForHoldingShield soh/src/code/z_player_lib.c
+patch Player_SetStartingMovement soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_SetupRoll soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_SpawnMagicSpell soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_StartChangingHeldItem soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_TryEnteringCrawlspace soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_Update soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UpdateBodyBurn soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UpdateCommon soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UpdateHoverBoots soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UpdateInterface soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UpdateShieldCollider soh/src/code/z_player_lib.c
+patch Player_UpdateZTargeting soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UpperAction_CarryActor soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UpperAction_ChangeHeldItem soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UpperAction_Sword soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Player_UseItem soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch Room_Draw soh/src/code/z_room.c
+patch func_8002E234 soh/src/code/z_actor.c
+patch func_80083108 soh/src/code/z_parameter.c
+patch func_8008F87C soh/src/code/z_player_lib.c
+patch func_800906D4 soh/src/code/z_player_lib.c
+patch func_80833A20 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80834380 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083442C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80834644 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083485C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80834BD4 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80834C74 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80834D2C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80834EB8 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083501C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_808350A4 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_808351D4 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_808353D8 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80835800 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80835884 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_808358F0 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_808359FC soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80835B60 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80836448 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80837918 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80837948 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80837B18_modified soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80837B9C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80837C0C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80838280 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_808382DC soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80838940 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80838F18 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80838FB8 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083A0F4 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083A6AC soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083AA10 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083AF44 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083BA90 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083BB20 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083BCD0 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083D12C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083D36C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083D53C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083D6EC soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083DC54 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8083DFE0 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8084029C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_808428D8 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80842DF4 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80843E64 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80844E3C soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_80846720 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8084ABD8 soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_8084AEEC soh/src/overlays/actors/ovl_player_actor/z_player.c
+patch func_809B4800 soh/src/overlays/actors/ovl_En_Arrow/z_en_arrow.c
+patch func_80A4E648 soh/src/overlays/actors/ovl_En_Gs/z_en_gs.c
+patch func_80A540C0 soh/src/overlays/actors/ovl_En_Heishi2/z_en_heishi2.c
+patch func_80AADAA0 soh/src/overlays/actors/ovl_En_Mm/z_en_mm.c
+patch func_80AFD880 soh/src/overlays/actors/ovl_En_Skb/z_en_skb.c
+patch func_80B0D590 soh/src/overlays/actors/ovl_En_Sw/z_en_sw.c

@@ -11,11 +11,14 @@
 #include <ship/config/ConsoleVariable.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
 
 #include "OotNativeHooks.h"
+#include "OotNativeGraphics.h"
+#include "OotFogAirProfile.h"
 #include "oot_hooks.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/ResourceManagerHelpers.h"
@@ -202,6 +205,14 @@ struct FogFrame {
 };
 
 thread_local FogFrame gFogFrame;
+
+// SDK v1 (D5): last solar-geometry request from an air profile (LINKSPAN_OOT_FOG_AIR_SOLAR_GEOMETRY).
+// Not thread_local: the world pass may ask from the render path.
+struct FogAirSolarRequest {
+    std::atomic<const void*> play{ nullptr };
+    std::atomic<uint32_t> frame{ 0 };
+};
+FogAirSolarRequest gFogAirSolar;
 static_assert(LINKSPAN_OOT_FOG_MAX_SIDE == FAST_FOG_GRID_SIDE);
 static_assert(LINKSPAN_OOT_FOG_FLOW_PARTICLES == FAST_FOG_FLOW_PARTICLES);
 static_assert(LINKSPAN_OOT_FOG_FLOW_VORTICES == FAST_FOG_FLOW_VORTICES);
@@ -422,6 +433,11 @@ ShipNativeStatus SHIP_NATIVE_CALL SubmitFogFlow(void* play, const ShipOotFogGrid
             }
         }
     }
+    // SDK v1 (D5): upper-air values come only from the submitting mod's profile.
+    LinkSpan::Fog::AirProfile air;
+    if (LinkSpan::Fog::ReadAirProfile(*flow, flags, air) == LinkSpan::Fog::AirProfileRead::Invalid) {
+        return SHIP_NATIVE_INVALID_ARGUMENT;
+    }
     auto& snapshot = gFogFrame.flow;
     snapshot.maxRaisedFraction = 0.0f;
     for (uint32_t i = 0; i < grid->width * grid->depth; ++i) {
@@ -478,12 +494,13 @@ ShipNativeStatus SHIP_NATIVE_CALL SubmitFogFlow(void* play, const ShipOotFogGrid
         snapshot.maxRaisedFraction = std::max(snapshot.maxRaisedFraction, fraction);
     }
     const auto result = SubmitFogGridLimited(play, grid, detail ? kFogDetailDensityMax : kFogDensityMax);
-    if (result != SHIP_NATIVE_OK || gFogFrame.volume.grid[0] == 0.0f) return result;
-    const auto* state = static_cast<PlayState*>(play);
-    const auto cvars = Ship::Context::GetRawInstance()->GetConsoleVariables();
-    const bool canopy = upper && state->sceneNum == SCENE_KOKIRI_FOREST && state->roomCtx.curRoom.num == 0 &&
-                        cvars->GetInteger(CVAR_DEVELOPER_TOOLS("FogreKokiriCanopy"), 0) > 0 &&
-                        cvars->GetInteger(CVAR_DEVELOPER_TOOLS("FogreKokiriAirProfile"), 1) != 0;
+    if (result != SHIP_NATIVE_OK) return result;
+    if (air.solarGeometry) {
+        gFogAirSolar.frame.store(static_cast<PlayState*>(play)->state.frames);
+        gFogAirSolar.play.store(play);
+    }
+    if (gFogFrame.volume.grid[0] == 0.0f) return result;
+    const bool canopy = upper && air.halfHeight > 0.0f;
     if (upper) {
         auto& volume = gFogFrame.volume;
         for (uint32_t i = 0; i < grid->width * grid->depth; ++i) {
@@ -493,8 +510,8 @@ ShipNativeStatus SHIP_NATIVE_CALL SubmitFogFlow(void* play, const ShipOotFogGrid
             ++volume.upperCount;
             if (canopy) {
                 const float center = upper[i].floor_y + 0.5f * grid->layer_height;
-                volume.minimum[1] = std::min(volume.minimum[1], center - Fast::KokiriAirHalfHeight);
-                volume.maximum[1] = std::max(volume.maximum[1], center + Fast::KokiriAirHalfHeight);
+                volume.minimum[1] = std::min(volume.minimum[1], center - air.halfHeight);
+                volume.maximum[1] = std::max(volume.maximum[1], center + air.halfHeight);
             } else {
                 volume.maximum[1] = std::max(volume.maximum[1], upper[i].floor_y + grid->layer_height);
             }
@@ -542,8 +559,18 @@ ShipNativeStatus SHIP_NATIVE_CALL SubmitFogFlow(void* play, const ShipOotFogGrid
     snapshot.dt = flow->step_seconds;
     snapshot.flags = flags & (FAST_FOG_FLOW_PARTICLES | FAST_FOG_FLOW_VORTICES | FAST_FOG_FLOW_LIFT |
                               FAST_FOG_FLOW_VERTICAL_COMPUTE | FAST_FOG_FLOW_CPU_FIELD);
-    if (airProfile)
-        snapshot.flags |= Fast::KokiriAirFlowFlag;
+    if (airProfile) {
+        snapshot.flags |= Fast::AirProfileFlowFlag;
+        snapshot.air[0] = air.halfHeight;
+        snapshot.air[1] = air.anisotropy;
+        snapshot.air[2] = air.beamGain;
+        snapshot.air[3] = air.shaftStrength;
+        snapshot.shaft[0] = air.shaftCenter[0];
+        snapshot.shaft[1] = air.shaftCenter[1];
+        snapshot.shaft[2] = air.shaftRadius[0];
+        snapshot.shaft[3] = air.shaftRadius[1];
+        snapshot.shaftHeight = air.shaftHeight;
+    }
     gFogFrame.hasFlow = true;
     return SHIP_NATIVE_OK;
 }
@@ -615,6 +642,32 @@ void InterpolationClose() {
     FrameInterpolation_RecordCloseChild();
 }
 
+constexpr void WritePrimColor(GraphicsContext& gfx, uint8_t layer, uint8_t m, uint8_t l, uint8_t r, uint8_t g,
+                              uint8_t b, uint8_t a) {
+    Gfx*& head = layer == LINKSPAN_OOT_RENDER_TRANSLUCENT ? gfx.polyXlu.p : gfx.polyOpa.p;
+    gDPSetPrimColor(head++, m, l, r, g, b, a);
+}
+
+static_assert([] {
+    Gfx opaque[2]{}, translucent[2]{};
+    GraphicsContext gfx{};
+    gfx.polyOpa.p = opaque;
+    gfx.polyXlu.p = translucent;
+
+    WritePrimColor(gfx, LINKSPAN_OOT_RENDER_OPAQUE, 17, 38, 51, 83, 131, 209);
+    if (gfx.polyOpa.p != opaque + 1 || gfx.polyXlu.p != translucent || opaque[0].words.w0 != 0xfa001126u ||
+        opaque[0].words.w1 != 0x335383d1u) {
+        return false;
+    }
+    WritePrimColor(gfx, LINKSPAN_OOT_RENDER_TRANSLUCENT, 7, 6, 5, 4, 3, 2);
+    return gfx.polyOpa.p == opaque + 1 && gfx.polyXlu.p == translucent + 1 &&
+           translucent[0].words.w0 == 0xfa000706u && translucent[0].words.w1 == 0x05040302u;
+}(), "the color is a single inline command in the selected frame buffer");
+
+void EmitPrimColor(void* gfx, uint8_t layer, uint8_t m, uint8_t l, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+    WritePrimColor(*static_cast<GraphicsContext*>(gfx), layer, m, l, r, g, b, a);
+}
+
 } // namespace
 
 namespace ShipLuaHost {
@@ -652,6 +705,7 @@ void RegisterOotViewGameHooks() {
     bridge.frameInfo = FrameInfo;
     bridge.interpolationOpen = InterpolationOpen;
     bridge.interpolationClose = InterpolationClose;
+    bridge.emitPrimColor = EmitPrimColor;
     SetOotViewBridge(bridge);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnCameraState>(
         [](PlayState*) { ShipLuaHost::UpdateOotCamera(); });
@@ -691,7 +745,7 @@ const ShipOotFogV2& ShipLuaHost::GetOotNativeFogFlowService() {
                                           LINKSPAN_OOT_FOG_FLOW_LOCAL_LIGHTS | LINKSPAN_OOT_FOG_FLOW_STACKED_SUPPORTS |
                                           LINKSPAN_OOT_FOG_FLOW_ATMOSPHERE | LINKSPAN_OOT_FOG_FLOW_VERTICAL_COMPUTE |
                                           LINKSPAN_OOT_FOG_FLOW_CPU_FIELD | LINKSPAN_OOT_FOG_FLOW_DETAIL_GRID |
-                                          LINKSPAN_OOT_FOG_FLOW_DETAIL_WIDE };
+                                          LINKSPAN_OOT_FOG_FLOW_DETAIL_WIDE | LINKSPAN_OOT_FOG_FLOW_AIR_PROFILE };
     return service;
 }
 
@@ -699,16 +753,52 @@ extern "C" void LinkSpan_BeginFogFrame(void* play) {
     gFogFrame.play = play;
     gFogFrame.submitted = false;
     gFogFrame.hasFlow = false;
+    // HOST-SLIM-002 A2: a janela do fog_box é a mesma do grid (início do desenho do mundo até o consumo).
+    ShipLuaHost::OpenOotFogBoxWindow(play);
 }
 
 extern "C" void LinkSpan_EndFogFrame(void) {
     gFogFrame.play = nullptr;
     gFogFrame.submitted = false;
+    ShipLuaHost::CloseOotFogBoxWindow();
+}
+
+// HOST-SLIM-002 A2 (linkspan.oot.fog_box). Chamar antes de LinkSpan_TakeFogGrid, que fecha o quadro. A arbitragem
+// é no consumo: com grid V1/V2 submetido no quadro, a caixa é descartada. Preenche só os campos da caixa; câmera,
+// projeção e profundidade ficam com quem chama. 1 = desenhar a caixa.
+extern "C" int LinkSpan_TakeFogBox(void* play, FastFogVolume* volume) {
+    if (!volume || !play)
+        return 0;
+    const bool gridSubmitted = play == gFogFrame.play && gFogFrame.submitted;
+    ShipOotFogBoxV1 box{};
+    if (!ShipLuaHost::TakeOotFogBox(play, gridSubmitted, box))
+        return 0;
+    for (int i = 0; i < 3; ++i) {
+        volume->minimum[i] = box.minimum[i];
+        volume->maximum[i] = box.maximum[i];
+        volume->color[i] = box.color[i];
+    }
+    volume->color[3] = 0.0f;
+    volume->eye[3] = static_cast<float>(box.mode);
+    volume->forward[3] = box.extinction;
+    volume->minimum[3] = box.height_falloff;
+    volume->maximum[3] = box.edge_feather;
+    return 1;
 }
 
 extern "C" void LinkSpan_ResetFogScene(void) {
     gFogFrame.sourcePlay = nullptr;
+    gFogAirSolar.play.store(nullptr);
     LinkSpan_EndFogFrame();
+}
+
+// SDK v1 (D5): a mod's air profile asked for solar occluders (LINKSPAN_OOT_FOG_AIR_SOLAR_GEOMETRY) in this play
+// state, this frame or the previous one. The host has no scene rule of its own.
+extern "C" int LinkSpan_FogAirRequestsSolar(const void* play) {
+    if (!play) return 0;
+    const auto frame = static_cast<const PlayState*>(play)->state.frames;
+    return LinkSpan::Fog::AirSolarRequestActive(gFogAirSolar.play.load(), gFogAirSolar.frame.load(), play, frame) ? 1
+                                                                                                                 : 0;
 }
 
 extern "C" int LinkSpan_TakeFogGrid(void* play, FastFogVolume* volume, const FastFogFlow** flow) {

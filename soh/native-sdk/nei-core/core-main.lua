@@ -185,7 +185,7 @@ ship.events.on("game.frame", function()
         if #items == 0 and summary:find("fork: disabled", 1, true) then
             local reason = summary:match("fork: ([^|]+)") or "disabled"
             menu_status = "NEI unavailable: " .. reason ..
-                          ". Make sure the package and soh.symbols match soh.exe."
+                          ". Make sure the package layout matches soh.exe and soh.symbols is the one built with it."
             publish_menu()
         end
     end

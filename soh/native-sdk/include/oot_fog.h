@@ -29,6 +29,9 @@
 /* RFC 0034 amendment: the host accepts detail grids up to LINKSPAN_OOT_FOG_DETAIL_MAX_SIDE per side.
    Without it, keep detail width/depth <= LINKSPAN_OOT_FOG_MAX_SIDE. */
 #define LINKSPAN_OOT_FOG_FLOW_DETAIL_WIDE 2048u
+/* SDK v1 (SDK-V1-HOSTCLEAN, D5): the flow carries ShipOotFogAirProfileV1 in air_profile. The host keeps no
+   scene-specific air or shaft values; the mod that submits upper_cells chooses all of them. */
+#define LINKSPAN_OOT_FOG_FLOW_AIR_PROFILE 4096u
 #define LINKSPAN_OOT_FOG_MAX_RAISED_FRACTION 0.70f
 #define LINKSPAN_OOT_FOG_VORTEX_REST_DENSITY 0.60f
 #define LINKSPAN_OOT_FOG_EDGE_NEGATIVE_X 1u
@@ -93,6 +96,28 @@ typedef struct ShipOotFogDetailV1 {
     const ShipOotFogDetailCellV1* cells; /* row-major [z][x] */
 } ShipOotFogDetailV1;
 
+/* Ask the host to capture solar occluders for this play state even without the normal sky (shader packs with
+   lights_fog). The request holds for the frame it is submitted in and the next one. */
+#define LINKSPAN_OOT_FOG_AIR_SOLAR_GEOMETRY 1u
+#define LINKSPAN_OOT_FOG_AIR_MAX_HALF_HEIGHT 512.0f
+#define LINKSPAN_OOT_FOG_AIR_MAX_ANISOTROPY 0.95f
+#define LINKSPAN_OOT_FOG_AIR_MAX_BEAM_GAIN 3.0f
+#define LINKSPAN_OOT_FOG_AIR_MAX_SHAFT_STRENGTH 3.0f
+
+/* SDK v1 (SDK-V1-HOSTCLEAN). Upper-air lighting for the stacked supports of the same flow. Read only with
+   LINKSPAN_OOT_FOG_FLOW_AIR_PROFILE. Without upper_cells only flags is used. Out-of-range values reject the submit. */
+typedef struct ShipOotFogAirProfileV1 {
+    uint32_t size;
+    uint32_t flags;         /* LINKSPAN_OOT_FOG_AIR_* */
+    float half_height;      /* 0 = upper supports keep their plain thickness; else (0, MAX_HALF_HEIGHT] u */
+    float sun_anisotropy;   /* forward-scattering g in the air band, [0, MAX_ANISOTROPY]; 0 = isotropic */
+    float beam_gain;        /* sunlight gain in the air band, [1, MAX_BEAM_GAIN] */
+    float shaft_strength;   /* [0, MAX_SHAFT_STRENGTH]; 0 = no light shaft */
+    float shaft_height;     /* world Y of the canopy opening the shaft passes through */
+    float shaft_center[2];  /* world X, Z of the opening */
+    float shaft_radius[2];  /* X, Z radii in u; > 0 when shaft_strength > 0 */
+} ShipOotFogAirProfileV1;
+
 typedef struct ShipOotFogFlowV2 {
     uint32_t size;
     uint32_t generation; /* change on reset or when switching simulation modes */
@@ -115,6 +140,8 @@ typedef struct ShipOotFogFlowV2 {
     const ShipOotFogVerticalCell* vertical_cells;
     /* Read only with LINKSPAN_OOT_FOG_FLOW_DETAIL_GRID. */
     const ShipOotFogDetailV1* detail;
+    /* SDK v1: read only with LINKSPAN_OOT_FOG_FLOW_AIR_PROFILE (feature bit of the same name). */
+    const ShipOotFogAirProfileV1* air_profile;
 } ShipOotFogFlowV2;
 
 typedef struct ShipOotFogV2 {

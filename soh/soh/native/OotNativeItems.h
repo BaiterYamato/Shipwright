@@ -77,10 +77,17 @@ void LeaveOotActorCallback();
 // id sintético sem registro, ou com nome desconhecido, ficam vazios.
 std::map<uint8_t, std::string> ExportOotItemButtons();
 void RestoreOotItemButtons(const std::map<uint8_t, std::string>& buttons);
+// SDK-V1-INTEGRATE2 (D22/S2): o mesmo para os botões C guardados da outra idade (childEquips/adultEquips), que o
+// "base" grava sem item de mod. buttonItems[1..3]; o slot do botão b é cButtonSlots[b - 1].
+std::map<uint8_t, std::string> ExportOotEquipButtons(const uint8_t* buttonItems);
+void RestoreOotEquipButtons(const std::map<uint8_t, std::string>& buttons, uint8_t* buttonItems,
+                            uint8_t* cButtonSlots, uint8_t slotNone);
 
 // Integração com o jogo (OotNativeItemsGame.cpp, só no jogo).
 void RegisterOotItemGameHooks();
 void StoreOotItemButtons();
 void RestoreOotItemButtonsFromSave();
+// give_item linkspan <id> do console, de qualquer thread: atendido no próximo update do Player (log diz o resultado).
+void QueueOotItemGive(const std::string& name);
 
 } // namespace ShipLuaHost

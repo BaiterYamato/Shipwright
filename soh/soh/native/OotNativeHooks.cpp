@@ -3,6 +3,8 @@
 #include "OotNativePlayerBody.h"
 
 #include "oot_hooks.h"
+#include "OotNativeGraphics.h"
+#include "../../native-sdk/include/oot_graphics_hooks.h"
 #include <algorithm>
 #include <cmath>
 #include "OotNativeAudioMix.h"
@@ -149,6 +151,20 @@ std::shared_ptr<ShipLua::NativeHookRegistry> CreateOotHookRegistry() {
     points.inputPad =
         Declare(LINKSPAN_OOT_HOOK_INPUT_PAD, sizeof(ShipOotInputPadHookV1),
                 SHIP_NATIVE_HOOK_OBSERVE | SHIP_NATIVE_HOOK_TRANSFORM, LINKSPAN_OOT_HOOK_INPUT_PAD_VERSION);
+    // HOST-SLIM-002 A2: contrato gráfico V1. Versão por ponto; REPLACE não é aceito em nenhum deles.
+    points.graphicsOwnerProbe = Declare(kOotGraphicsOwnerProbePoint, sizeof(uint32_t), SHIP_NATIVE_HOOK_OBSERVE, 1u);
+    points.graphicsEffect = Declare(LINKSPAN_OOT_HOOK_EFFECT, sizeof(ShipOotEffectHookV1), kObserveTransform,
+                                    LINKSPAN_OOT_HOOK_EFFECT_VERSION);
+    points.playerLimbTransform =
+        Declare(LINKSPAN_OOT_HOOK_LIMB_TRANSFORM, sizeof(ShipOotLimbTransformHookV1), kObserveTransform,
+                LINKSPAN_OOT_HOOK_LIMB_TRANSFORM_VERSION);
+    points.graphicsWorldDraw = Declare(LINKSPAN_OOT_HOOK_WORLD_DRAW, sizeof(ShipOotWorldDrawHookV1),
+                                       SHIP_NATIVE_HOOK_OBSERVE, LINKSPAN_OOT_HOOK_WORLD_DRAW_VERSION);
+    if (!points.graphicsOwnerProbe || !points.graphicsEffect || !points.playerLimbTransform ||
+        !points.graphicsWorldDraw) {
+        ResetOotHooks();
+        throw std::runtime_error("não foi possível declarar os pontos gráficos");
+    }
     return registry;
 }
 

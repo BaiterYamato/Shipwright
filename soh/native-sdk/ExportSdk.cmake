@@ -4,37 +4,102 @@ target_compile_features(oot_native_dmr_icon_fixture_tests PRIVATE cxx_std_20)
 add_test(NAME oot_native_dmr_icon_fixture_tests COMMAND oot_native_dmr_icon_fixture_tests)
 
 # SDK local de headers; o mod é um projeto separado e não linka o jogo.
-# O fingerprint cobre apenas a superfície real da ABI nativa: as structs z64
-# expostas pelo serviço engine (soh/include), os contratos de serviço
-# (soh/soh/native) e a ABI do SDK (shiplua/native). Headers internos de
-# soh/src, soh/soh e libultraship não atravessam a fronteira C e não podem
-# invalidar mods já compilados.
+# SDK v1 (D4): o layout id é o SHA-256 de uma tabela medida pelo compilador (LayoutId.cmake), não do texto dos
+# headers. As raízes são as structs/unions dos headers C da superfície: as structs z64 expostas pelo serviço engine
+# (soh/include), os contratos de serviço (soh/soh/native), o SDK (soh/native-sdk/include) e a ABI
+# (shiplua/native). Os tipos do libultraship entram pelo que essas structs usam (por valor, array ou ponteiro).
 file(GLOB_RECURSE layout_headers CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/soh/include/*.h"
     "${CMAKE_SOURCE_DIR}/soh/soh/native/*.h"
+    "${CMAKE_SOURCE_DIR}/soh/native-sdk/include/*.h"
     "${LINKSPAN_SDK_SOURCE_DIR}/include/shiplua/native/*.h")
 list(SORT layout_headers)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${layout_headers})
-set(layout_material "oot-native-v2;${CMAKE_SIZEOF_VOID_P};${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_VERSION};${CMAKE_GENERATOR_PLATFORM};${CMAKE_CXX_FLAGS};${CMAKE_CXX_FLAGS_RELEASE}")
-foreach(header IN LISTS layout_headers)
-    # EOL normalizado: o id não pode depender do autocrlf do checkout (o core não tem .gitattributes). Header
-    # já em LF dá o mesmo hash de antes.
-    file(READ "${header}" header_text)
-    string(REPLACE "\r\n" "\n" header_text "${header_text}")
-    string(SHA256 header_hash "${header_text}")
-    string(APPEND layout_material "${header_hash}")
+
+# Contract-only SDK checks compile as both C and C++, without linking the host.
+add_executable(oot_graphics_contract_c "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/GraphicsContractC.c")
+add_executable(oot_graphics_contract_cpp "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/GraphicsContractCpp.cpp")
+foreach(contract_target oot_graphics_contract_c oot_graphics_contract_cpp)
+    target_include_directories(${contract_target} PRIVATE
+        "${CMAKE_SOURCE_DIR}/soh/native-sdk/include"
+        "${LINKSPAN_SDK_SOURCE_DIR}/include")
+    add_test(NAME ${contract_target} COMMAND ${contract_target})
 endforeach()
-string(SHA256 layout_id "${layout_material}")
+target_compile_features(oot_graphics_contract_c PRIVATE c_std_11)
+target_compile_features(oot_graphics_contract_cpp PRIVATE cxx_std_17)
+
 set(native_sdk_dir "${CMAKE_BINARY_DIR}/native-sdk")
 file(MAKE_DIRECTORY "${native_sdk_dir}")
-file(WRITE "${native_sdk_dir}/oot_layout_id.h"
-    "#pragma once\n#define LINKSPAN_OOT_LAYOUT_ID \"${layout_id}\"\n")
 target_include_directories(soh PRIVATE "${native_sdk_dir}")
-file(GENERATE OUTPUT "${native_sdk_dir}/$<CONFIG>/OotNativeSdk.cmake" CONTENT
+set(oot_native_sdk_text
 "set(OOT_NATIVE_INCLUDE_DIRS [==[$<TARGET_PROPERTY:soh,INCLUDE_DIRECTORIES>;${CMAKE_SOURCE_DIR}/soh/soh/native;${CMAKE_SOURCE_DIR}/soh/native-sdk/include]==])
 set(OOT_NATIVE_COMPILE_DEFINITIONS [==[$<TARGET_PROPERTY:soh,COMPILE_DEFINITIONS>]==])
-set(OOT_NATIVE_LAYOUT_ID [==[${layout_id}]==])
 ")
+if(MSVC)
+    # Raízes geradas no configure (o glob acima reconfigura quando um header entra ou sai); a tabela e o id saem no
+    # build, medidos pelo mesmo compilador e com os mesmos include dirs/definições que o SDK entrega aos mods.
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/soh/native-sdk/tools/layout_roots.py"
+            --out "${native_sdk_dir}/oot_layout_probe.inc"
+            --root "${CMAKE_SOURCE_DIR}/soh/include=**/*.h" --exclude libc --exclude tables
+            --root "${CMAKE_SOURCE_DIR}/soh/soh/native=*.h"
+            --root "${CMAKE_SOURCE_DIR}/soh/native-sdk/include=*.h"
+            --root "${LINKSPAN_SDK_SOURCE_DIR}/include=shiplua/native/*.h"
+        RESULT_VARIABLE layout_roots_result)
+    if(NOT layout_roots_result EQUAL 0)
+        message(FATAL_ERROR "layout_roots.py falhou (${layout_roots_result})")
+    endif()
+    add_executable(oot_layout_table "${CMAKE_SOURCE_DIR}/soh/native-sdk/tools/layout_table.cpp")
+    target_compile_features(oot_layout_table PRIVATE cxx_std_20)
+    target_include_directories(oot_layout_table PRIVATE
+        "${native_sdk_dir}"
+        "$<TARGET_PROPERTY:soh,INCLUDE_DIRECTORIES>"
+        "${CMAKE_SOURCE_DIR}/soh/soh/native"
+        "${CMAKE_SOURCE_DIR}/soh/native-sdk/include")
+    target_compile_definitions(oot_layout_table PRIVATE "$<TARGET_PROPERTY:soh,COMPILE_DEFINITIONS>")
+    target_compile_options(oot_layout_table PRIVATE /utf-8 /Zc:preprocessor /Zi)
+    target_link_options(oot_layout_table PRIVATE /DEBUG:FULL /OPT:NOREF /INCREMENTAL:NO)
+    target_link_libraries(oot_layout_table PRIVATE dbghelp)
+    file(GENERATE OUTPUT "${native_sdk_dir}/$<CONFIG>/OotNativeSdk.base.cmake" CONTENT "${oot_native_sdk_text}")
+    add_custom_target(oot_layout_id ALL
+        COMMAND oot_layout_table "${native_sdk_dir}/$<CONFIG>/oot_layout_table.txt"
+        COMMAND "${CMAKE_COMMAND}" "-DTABLE=${native_sdk_dir}/$<CONFIG>/oot_layout_table.txt"
+            "-DOUT_DIR=${native_sdk_dir}" "-DCONFIG=$<CONFIG>"
+            -P "${CMAKE_SOURCE_DIR}/soh/native-sdk/LayoutId.cmake"
+        DEPENDS oot_layout_table
+        COMMENT "Link-Span: layout id portátil (tabela sizeof/offsetof)"
+        VERBATIM)
+    add_dependencies(soh oot_layout_id)
+    # Portabilidade (outro diretório/caminho, comentários) e cobertura (campo num tipo LUS, /Zp) do id.
+    add_test(NAME oot_native_layout_id COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/test_layout_id.py"
+        --sdk "${native_sdk_dir}/$<CONFIG>/OotNativeSdk.cmake"
+        --table "${native_sdk_dir}/$<CONFIG>/oot_layout_table.txt"
+        --project "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/layout-id"
+        --probe-source "${CMAKE_SOURCE_DIR}/soh/native-sdk/tools/layout_table.cpp"
+        --roots-script "${CMAKE_SOURCE_DIR}/soh/native-sdk/tools/layout_roots.py"
+        --source-root "${CMAKE_SOURCE_DIR}" --sdk-source "${LINKSPAN_SDK_SOURCE_DIR}"
+        --lus-header "libultraship/libultra/controller.h" --lus-type "OSContPad"
+        --lus-anchor "CONTROLLERBUTTONS_T button;"
+        --output "${CMAKE_BINARY_DIR}/layout-id-test" --cmake "${CMAKE_COMMAND}" --generator "${CMAKE_GENERATOR}")
+    set_tests_properties(oot_native_layout_id PROPERTIES TIMEOUT 1800)
+else()
+    # Fora do MSVC ainda não há sonda (dbghelp): mantém o id antigo, que NÃO é portátil (texto dos headers +
+    # toolchain). Registrado como limite do SDK v1.
+    message(WARNING "Link-Span: layout id portátil só no MSVC; usando o cálculo antigo (não portátil)")
+    set(layout_material "oot-native-v2;${CMAKE_SIZEOF_VOID_P};${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_VERSION};${CMAKE_GENERATOR_PLATFORM};${CMAKE_CXX_FLAGS};${CMAKE_CXX_FLAGS_RELEASE}")
+    foreach(header IN LISTS layout_headers)
+        file(READ "${header}" header_text)
+        string(REPLACE "\r\n" "\n" header_text "${header_text}")
+        string(SHA256 header_hash "${header_text}")
+        string(APPEND layout_material "${header_hash}")
+    endforeach()
+    string(SHA256 layout_id "${layout_material}")
+    file(WRITE "${native_sdk_dir}/oot_layout_id.h"
+        "#pragma once\n#define LINKSPAN_OOT_LAYOUT_ID \"${layout_id}\"\n")
+    file(GENERATE OUTPUT "${native_sdk_dir}/$<CONFIG>/OotNativeSdk.cmake" CONTENT
+        "${oot_native_sdk_text}set(OOT_NATIVE_LAYOUT_ID [==[${layout_id}]==])\n")
+endif()
 
 add_executable(oot_native_engine_tests
     "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/EngineTests.cpp"
@@ -68,6 +133,9 @@ if(MSVC)
     set_property(TARGET oot_native_engine_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 add_test(NAME oot_native_engine_tests COMMAND oot_native_engine_tests)
+if(TARGET oot_layout_id)
+    add_dependencies(oot_native_engine_tests oot_layout_id)
+endif()
 
 add_executable(oot_native_registry_tests
     "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/RegistryTests.cpp"
@@ -210,6 +278,16 @@ add_test(NAME linkspan_host_keep_generator
 add_test(NAME linkspan_host_keep_sync
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen-host-keep.py" --root "${CMAKE_SOURCE_DIR}" --check)
 
+# SDK v1 (SDK-V1-API, D3/D6/D7/D2): níveis estável/experimental/interno completos e coerentes entre headers e docs;
+# lista "Correções do loader" com as correções decididas.
+add_test(NAME linkspan_api_levels
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/test_api_levels.py"
+        --source "${CMAKE_SOURCE_DIR}")
+# SDK v1 (revisão I1): o teste do HOSTCLEAN dá o mesmo resultado com Mouse.cpp em LF ou CRLF.
+add_test(NAME oot_hostclean_eol_tests
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/soh/tests/test_hostclean.py"
+        --selftest-eol --source "${CMAKE_SOURCE_DIR}")
+
 # PLAYTEST-MCP-002: contagens/epoch sem ROM, no mesmo SDK do host.
 add_executable(oot_native_scene_query_tests
     "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/SceneQueryTests.cpp"
@@ -220,3 +298,19 @@ if(MSVC)
     set_property(TARGET oot_native_scene_query_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 add_test(NAME oot_native_scene_query_tests COMMAND oot_native_scene_query_tests)
+if(TARGET oot_layout_id)
+    add_dependencies(oot_native_scene_query_tests oot_layout_id)
+endif()
+
+# SDK-V1-SAVECOMPAT (D9): save no formato do 9.3.0, seção larga e item de mod fora de "base", sem jogo.
+add_executable(oot_save_compat_tests
+    "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/SaveCompatTests.cpp"
+    "${CMAKE_SOURCE_DIR}/soh/soh/unbound/SaveWideFields.cpp")
+target_include_directories(oot_save_compat_tests PRIVATE "$<TARGET_PROPERTY:soh,INCLUDE_DIRECTORIES>")
+target_compile_definitions(oot_save_compat_tests PRIVATE "$<TARGET_PROPERTY:soh,COMPILE_DEFINITIONS>")
+target_link_libraries(oot_save_compat_tests PRIVATE shiplua)
+if(MSVC)
+    set_property(TARGET oot_save_compat_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+add_test(NAME oot_save_compat_tests
+    COMMAND oot_save_compat_tests "${CMAKE_SOURCE_DIR}/soh/native-sdk/tests/save-compat")

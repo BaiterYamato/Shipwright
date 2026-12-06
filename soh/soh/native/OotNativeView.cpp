@@ -629,6 +629,18 @@ ShipNativeStatus SHIP_NATIVE_CALL InterpolationEnd() {
     return SHIP_NATIVE_OK;
 }
 
+ShipNativeStatus SHIP_NATIVE_CALL EmitPrimColor(uint8_t layer, uint8_t m, uint8_t l, uint8_t r, uint8_t g, uint8_t b,
+                                                uint8_t a) {
+    if (!ValidRenderLayer(layer))
+        return SHIP_NATIVE_INVALID_ARGUMENT;
+    const auto& bridge = State().bridge;
+    auto* scope = GfxScope();
+    if (!scope || !bridge.emitPrimColor)
+        return SHIP_NATIVE_UNSUPPORTED;
+    bridge.emitPrimColor(scope->gfx, layer, m, l, r, g, b, a);
+    return SHIP_NATIVE_OK;
+}
+
 const ShipOotCameraV1 cameraV1{ sizeof(ShipOotCameraV1), Acquire, Release, SetView, GetView, IsOwned };
 const ShipOotCameraV2 cameraV2{ sizeof(ShipOotCameraV2), Acquire,   Release,   SetView,   GetView, IsOwned,
                                 LINKSPAN_OOT_LAYOUT_ID,  AcquireEx, SetViewEx, GetViewEx, GetLease };
@@ -645,10 +657,18 @@ const ShipOotRenderV3 renderV3{ sizeof(ShipOotRenderV3), DrawDisplayList,    Mat
                                 EmitToonShadow,          FlushToonShadows,   SetToonRamp,        SetToonShadowParams,
                                 SetActorToonEnabled,     MatrixTranslateNew, MatrixRotateAxis,   ExportCurrentMatrix,
                                 DrawNativeDisplayList,   GetFrameInfo,       InterpolationBegin, InterpolationEnd };
+const ShipOotRenderV4 renderV4{ sizeof(ShipOotRenderV4), DrawDisplayList,    MatrixPush,         MatrixPop,
+                                MatrixTranslate,         MatrixScale,        MatrixRotateZYX,    AcquireRenderState,
+                                ReleaseRenderState,      SetRenderState,     EmitToonKey,        EmitStencil,
+                                EmitToonShadow,          FlushToonShadows,   SetToonRamp,        SetToonShadowParams,
+                                SetActorToonEnabled,     MatrixTranslateNew, MatrixRotateAxis,   ExportCurrentMatrix,
+                                DrawNativeDisplayList,   GetFrameInfo,       InterpolationBegin, InterpolationEnd,
+                                EmitPrimColor };
 
 // Cada versão conserva a anterior no início: um mod compilado para a V2 lê a V3 pelo mesmo prefixo.
 static_assert(offsetof(ShipOotRenderV2, acquire_state) == sizeof(ShipOotRenderV1), "V2 conserva o V1");
 static_assert(offsetof(ShipOotRenderV3, set_actor_toon_enabled) == sizeof(ShipOotRenderV2), "V3 conserva o V2");
+static_assert(offsetof(ShipOotRenderV4, emit_prim_color) == sizeof(ShipOotRenderV3), "V4 conserva o V3");
 
 } // namespace
 
@@ -718,6 +738,10 @@ const ShipOotRenderV2& GetOotNativeRenderServiceV2() {
 
 const ShipOotRenderV3& GetOotNativeRenderServiceV3() {
     return renderV3;
+}
+
+const ShipOotRenderV4& GetOotNativeRenderServiceV4() {
+    return renderV4;
 }
 
 void ReleaseOotRenderOwner(std::string_view owner) {

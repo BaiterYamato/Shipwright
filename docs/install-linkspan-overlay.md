@@ -89,10 +89,13 @@ cmake -S . -B build/x64   # plus the options in docs/BUILDING.md
 cmake --build build/x64 --config Release --target soh -- /m:1
 ```
 
-`LINKSPAN_OOT_LAYOUT_ID` is written to `build/x64/native-sdk/oot_layout_id.h` and changes
-with the core source. The calculation uses the header bytes: with
-`core.autocrlf=true`, the same core commit has CRLF in one checkout and LF
-in another, changing the id. Build native mods against the
+`LINKSPAN_OOT_LAYOUT_ID` is written to `build/x64/native-sdk/oot_layout_id.h`. Since SDK v1
+it is the SHA-256 of a layout table measured at build time (size, alignment and field
+offsets of the C boundary types and the libultraship types they reach), not of the
+header bytes: paths, line endings (`core.autocrlf`) and comments do not change it; a
+change to a z64 struct or a service contract does. Only the MSVC of the SDK v1 build
+machine was measured. See [native-mods.md](native-mods.md#compatibility-and-scope).
+Build native mods against the
 `build/x64/native-sdk/Release/OotNativeSdk.cmake` from the same build used in the
 overlay.
 

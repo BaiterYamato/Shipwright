@@ -59,10 +59,10 @@ if (-not $definitionsMatch.Success) { throw "OOT_NATIVE_COMPILE_DEFINITIONS ause
 $definitions = $definitionsMatch.Groups[1].Value
 if ($definitions -match '(?i)[a-z]:[/\\]|\$<|\$\{') { throw 'Defines não portáveis ou não avaliados no SDK Release.' }
 
-# Confere a receita v2, os headers atuais e o toolchain contra o id já gerado.
-# Não recalcula um novo id para encobrir drift e não configura/compila o host.
+# SDK v1 (D4): o id é o SHA-256 da tabela de layout medida no build (LayoutId.cmake). Confere a tabela do mesmo
+# build contra o id; não recalcula um novo id para encobrir drift e não configura/compila o host.
 $exportText = [IO.File]::ReadAllText($exportFile)
-if (-not $exportText.Contains('oot-native-v2;${CMAKE_SIZEOF_VOID_P};${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_VERSION};${CMAKE_GENERATOR_PLATFORM};${CMAKE_CXX_FLAGS};${CMAKE_CXX_FLAGS_RELEASE}')) {
+if (-not $exportText.Contains('soh/native-sdk/LayoutId.cmake')) {
     throw 'Receita de layout desconhecida; revise o empacotador para este ExportSdk.cmake.'
 }
 $cacheText = [IO.File]::ReadAllText((Require-File (Join-Path $BuildDir 'CMakeCache.txt')))
@@ -83,15 +83,8 @@ if (-not $rootCmake.Contains('set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")')) {
 }
 $releaseFlags = '-O2 -DNDEBUG'
 if ($compilerId -ne 'MSVC' -or $pointerSize -ne '8' -or $platform -ne 'x64') { throw 'Este bundle exige SDK Release MSVC Windows x64.' }
-$layoutHeaders = [string[]]@(
-    foreach ($root in @((Join-Path $HostRoot 'soh/include'), (Join-Path $HostRoot 'soh/soh/native'), (Join-Path $coreRoot 'include/shiplua/native'))) {
-        Get-ChildItem -LiteralPath $root -Filter '*.h' -Recurse -File | ForEach-Object { $_.FullName.Replace('\', '/') }
-    }
-)
-[Array]::Sort($layoutHeaders, [StringComparer]::Ordinal)
-$material = 'oot-native-v2;' + $pointerSize + ';' + $compilerId + ';' + $compilerVersion + ';' + $platform + ';' + $flags + ';' + $releaseFlags
-foreach ($header in $layoutHeaders) { $material += Hash-Text ([IO.File]::ReadAllText($header).Replace("`r`n", "`n")) }
-if ((Hash-Text $material) -cne $layoutId) { throw 'Headers/toolchain atuais divergem do oot_layout_id.h. Use fontes e SDK congelados do mesmo build.' }
+$layoutTable = Require-File (Join-Path $BuildDir 'native-sdk/Release/oot_layout_table.txt')
+if ((Hash-Text ([IO.File]::ReadAllText($layoutTable).Replace("`r`n", "`n"))) -cne $layoutId) { throw 'Tabela de layout diverge do oot_layout_id.h. Use o SDK do mesmo build.' }
 
 $module = Require-File (Join-Path $coreRoot 'tools/LinkSpanPackaging.psm1')
 Import-Module $module -Force

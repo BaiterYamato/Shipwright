@@ -6,8 +6,10 @@
 
 #include <ship/utils/StringHelper.h>
 #include <ship/Context.h>
+#include <spdlog/spdlog.h>
 
 #include "mod_menu.h"
+#include "soh/Enhancements/AssetPackDiscovery.h"
 #include "soh/Enhancements/audio/OotrsArchive.h"
 #include "soh/modassets/ModAssetArchive.h"
 #include "soh/OTRGlobals.h"
@@ -21,6 +23,7 @@ std::vector<std::string> enabledModFiles;
 std::vector<std::string> disabledModFiles;
 std::vector<std::string> unsupportedFiles;
 std::map<std::string, std::filesystem::path> filePaths;
+static std::vector<std::string> legacyModsFolderFiles;
 static int dragSourceIndex = -1;
 static std::set<std::string> selectedEnabledModFiles;
 static int lastSelectedModIndex = -1;
@@ -192,24 +195,6 @@ std::shared_ptr<Ship::ArchiveManager> GetArchiveManager() {
     return Ship::Context::GetRawInstance()->GetResourceManager()->GetArchiveManager();
 }
 
-bool IsValidExtension(std::string extension) {
-    if (
-#ifdef INCLUDE_MPQ_SUPPORT
-        // .mpq doesn't make sense to support because all tools to make such mods output OTR
-        StringHelper::IEquals(extension, ".otr") /*|| StringHelper::IEquals(extension, ".mpq")*/ ||
-#endif
-        // .zip needs to be excluded because mods are most often distributed in zip archives
-        // and thus could contain .otr/o2r files
-        StringHelper::IEquals(extension, ".o2r") /*|| StringHelper::IEquals(extension, ".zip")*/) {
-        return true;
-    }
-    return false;
-}
-
-bool IsOotrsExtension(std::string extension) {
-    return StringHelper::IEquals(extension, ".ootrs");
-}
-
 // Link-Span (HOST-SLIM-001): o mesmo arquivo já montado na raiz pelo modloader (camada do framework Unbound promovida
 // pelo oot.mods.archives) não entra de novo. No SoH 9.3.0 esta leitura vem depois do ShipLua, e a segunda montagem
 // duplicava a camada na raiz. A montagem privada sob mod/<nome>/ não conta: pacote solto sem framework segue na raiz.
@@ -239,75 +224,54 @@ void UpdateModFiles(bool init = false, bool reset = false) {
     disabledModFiles.clear();
     unsupportedFiles.clear();
     filePaths.clear();
+    legacyModsFolderFiles.clear();
     bool changed = false;
-    std::string modsPath = Ship::Context::LocateFileAcrossAppDirs("mods", appShortName);
-    std::map<std::string, std::string> tempMods;
-    std::vector<std::filesystem::path> ootrsFiles;
-    if (modsPath.length() > 0 && std::filesystem::exists(modsPath)) {
-        std::vector<std::filesystem::path> enabledFiles;
-        if (std::filesystem::is_directory(modsPath)) {
-            for (auto it = std::filesystem::recursive_directory_iterator(
-                     modsPath, std::filesystem::directory_options::follow_directory_symlink);
-                 it != std::filesystem::recursive_directory_iterator(); ++it) {
-                const std::filesystem::directory_entry& p = *it;
-                if (p.is_directory()) {
-                    // Link-Span: mods/.shiplua-cache guarda os pacotes extraídos pelo modloader, que monta os
-                    // .o2r de cada um pelo provider e os solta no unload. Montados aqui também, ficavam abertos
-                    // até o fim e o modloader não apagava a pasta extraída (NEI-BUNDLE-001). O .shiplua-disabled
-                    // guarda mods que o boot guard desligou.
-                    // HOST-SLIM-001 (RFC 0029): pasta com manifest.toml é mod do Link-Span, e os .o2r dela são do
-                    // modloader (assets/ com prefixo pelo bootstrap, archives do provider pelo resources V4).
-                    // Montados aqui também, caíam na raiz do VFS por cima da montagem privada. O mesmo mod em
-                    // .shipmod/ZIP já ficava de fora, extraído em .shiplua-cache.
-                    std::error_code manifestError;
-                    if (p.path().filename().generic_string().rfind(".shiplua-", 0) == 0 ||
-                        std::filesystem::is_regular_file(p.path() / "manifest.toml", manifestError)) {
-                        it.disable_recursion_pending();
-                    }
-                    continue;
-                }
-                std::string filename =
-                    p.path().filename().generic_string().substr(0, p.path().filename().generic_string().rfind("."));
-                std::string extension = p.path().extension().generic_string();
-                if (IsOotrsExtension(extension)) {
-                    ootrsFiles.push_back(p.path());
-                    continue;
-                }
-                if (!IsValidExtension(extension)) {
-                    continue;
-                }
-                bool enabled = SohUtils::Contains(filename, enabledModFiles);
-                if (!enabled) {
-                    tempMods.emplace(p.path().lexically_normal().generic_string(), filename);
-                }
-                filePaths.emplace(filename, p.path());
-            }
-            if (tempMods.size() > 0) {
+
+    const std::string resourcePacksPath = Ship::Context::LocateFileAcrossAppDirs("resourcepacks", appShortName);
+    const std::string modsPath = Ship::Context::LocateFileAcrossAppDirs("mods", appShortName);
+    auto discovery = SohAssetPacks::Discover(resourcePacksPath, modsPath);
+    legacyModsFolderFiles = std::move(discovery.legacyModsFiles);
+
+    for (const auto& pack : discovery.archives) {
+        if (!filePaths.contains(pack.stem)) {
+            filePaths.emplace(pack.stem, pack.path);
+            if (!SohUtils::Contains(pack.stem, enabledModFiles)) {
+                enabledModFiles.push_back(pack.stem);
                 changed = true;
-                for (auto [path, name] : tempMods) {
-                    enabledModFiles.push_back(name);
-                }
-                tempMods.clear();
-            }
-            if (init) {
-                std::vector<std::string> enabledTemp(enabledModFiles);
-                for (std::string mod : enabledTemp) {
-                    if (filePaths.contains(mod)) {
-                        if (!IsMountedAtRoot(filePaths.at(mod))) {
-                            GetArchiveManager()->AddArchive(filePaths.at(mod).generic_string());
-                        }
-                    } else {
-                        enabledModFiles.erase(std::find(enabledModFiles.begin(), enabledModFiles.end(), mod));
-                        changed = true;
-                    }
-                }
-                std::sort(ootrsFiles.begin(), ootrsFiles.end());
-                SOH::MountOotrsArchives(ootrsFiles);
             }
         }
-        if (changed) {
-            SetEnabledModsCVarValue();
+    }
+
+    if (init) {
+        if (!legacyModsFolderFiles.empty()) {
+            std::string joined;
+            for (size_t i = 0; i < legacyModsFolderFiles.size(); ++i) {
+                if (i > 0) {
+                    joined += ", ";
+                }
+                joined += legacyModsFolderFiles[i];
+            }
+            SPDLOG_WARN("Link-Span: {} pacote(s) de assets solto(s) em mods/ ({}) — mova para resourcepacks/. "
+                        "Pacotes soltos sao montados apenas por compatibilidade de transicao e nao ligam o motor "
+                        "estendido.",
+                        legacyModsFolderFiles.size(), joined);
         }
+        std::vector<std::string> enabledTemp(enabledModFiles);
+        for (const std::string& mod : enabledTemp) {
+            if (filePaths.contains(mod)) {
+                if (!IsMountedAtRoot(filePaths.at(mod))) {
+                    GetArchiveManager()->AddArchive(filePaths.at(mod).generic_string());
+                }
+            } else {
+                enabledModFiles.erase(std::find(enabledModFiles.begin(), enabledModFiles.end(), mod));
+                changed = true;
+            }
+        }
+        SOH::MountOotrsArchives(discovery.ootrsFiles);
+    }
+
+    if (changed) {
+        SetEnabledModsCVarValue();
     }
 }
 
@@ -516,6 +480,27 @@ void ModMenuWindow::DrawElement() {
         "Mods are currently not reloaded at runtime. Close and re-open Ship for the changes to take effect.\n"
         "Drag ordering for the enabled list is available.\nMod priority is top to bottom. They override mods listed "
         "below them.");
+
+    ImGui::TextWrapped(
+        "Resource packs (.o2r/.otr/.ootrs) belong in 'resourcepacks/' and never enable the Link-Span extended engine. "
+        "Link-Span mods (.shipmod or folders with manifest.toml) belong in 'mods/'.");
+
+    if (!legacyModsFolderFiles.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::ColorValues.at(UIWidgets::Colors::Orange));
+        ImGui::TextWrapped(
+            "Warning: %zu loose asset pack(s) found in 'mods/'. Move them to 'resourcepacks/'. "
+            "They are still mounted for transition compatibility and do not enable the extended engine.",
+            legacyModsFolderFiles.size());
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered()) {
+            ImGui::BeginTooltip();
+            ImGui::Text("Loose asset packs in 'mods/' (move to 'resourcepacks/'):");
+            for (const std::string& file : legacyModsFolderFiles) {
+                ImGui::BulletText("%s", file.c_str());
+            }
+            ImGui::EndTooltip();
+        }
+    }
 
     DrawCustomMusicSummary();
 

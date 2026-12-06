@@ -348,16 +348,15 @@ class PowerShellTests(Fixtures):
                 license_file.parent.mkdir(parents=True, exist_ok=True)
                 license_file.write_text('synthetic', encoding='utf-8')
                 (self.root / 'linkspan_nei_core.dll').write_bytes(b'synthetic DLL, not executable')
-                (self.root / 'host.exe').write_bytes(b'synthetic EXE, not executable')
-                fingerprint = A.file_record(self.root / 'host.exe')['sha256']
-                (self.root / 'soh.symbols').write_text('linkspan-symbols 1\nsha256 ' + fingerprint, encoding='utf-8')
+                # SDK v1 (D13): o pacote leva o patch-pins.json do build; N3: não leva nem pede soh.symbols.
+                (self.root / 'patch-pins.json').write_text('[\n]\n', encoding='utf-8')
                 (self.root / 'layout.h').write_text('LINKSPAN_OOT_LAYOUT_ID "' + 'a'*64 + '"', encoding='utf-8')
                 (self.root / 'copyright').write_text('synthetic', encoding='utf-8')
                 (self.root / 'validator.ps1').write_text('exit 0', encoding='utf-8')
                 quote = lambda value: "'" + str(value).replace("'", "''") + "'"
                 command = '& ./tools/package-nei-core.ps1 ' + ('-Profile oot ' if profile == 'oot' else '') + '-ProviderDirectory . ' + \
                     '-Validator ./validator.ps1 -LayoutHeader ./layout.h -JsonLicense ./copyright ' + \
-                    '-HostExecutable ./host.exe -HostSymbols ./soh.symbols -AssetsDirectory . ' + \
+                    '-AssetsDirectory . ' + \
                     '-OutputDirectory ./package -Python ' + quote(sys.executable) + \
                     ' -BaseArchive ./oot.o2r,./soh.o2r'
                 result = self.ps(command)
@@ -366,6 +365,12 @@ class PowerShellTests(Fixtures):
                 with zipfile.ZipFile(package) as archive:
                     names = archive.namelist()
                     packed = json.loads(archive.read('assets/nei-assets-manifest.json'))
+                    mod_manifest = archive.read('manifest.toml').decode('utf-8')
+                self.assertFalse(any(n.endswith('soh.symbols') for n in names))
+                self.assertFalse((self.root / 'package' / 'soh.symbols').exists())
+                self.assertIn('\nengine = "extended"\n', mod_manifest)
+                self.assertIn('\napi = ">=1.0.0 <2.0.0"\n', mod_manifest)  # D26
+                self.assertIn('\npatch_pins = "provider/patch-pins.json"\n', mod_manifest)
                 self.assertEqual(packed['profile'], profile)
                 self.assertEqual(packed['game_data']['replaced'], [])
                 self.assertEqual('assets/nei-assets-expansion.sm64.o2r' in names, profile == 'full')

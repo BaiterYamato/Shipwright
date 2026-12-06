@@ -390,17 +390,10 @@ static bool GiveItemHandler(std::shared_ptr<Ship::Console> Console, const std::v
             ERROR_MESSAGE("Carregue um arquivo antes de receber um item Link-Span");
             return 1;
         }
-        const auto& items = ShipLuaHost::GetOotNativeItemsServiceV2();
-        uint8_t item = 0;
-        if (items.find_item(args[2].c_str(), &item) != SHIP_NATIVE_OK) {
-            ERROR_MESSAGE("Item Link-Span nao encontrado; use o nome completo registrado");
-            return 1;
-        }
-        if (items.give_item(item) != SHIP_NATIVE_OK) {
-            ERROR_MESSAGE("Nao foi possivel receber o item agora; deixe Link livre e tente novamente");
-            return 1;
-        }
-        INFO_MESSAGE("Item Link-Span solicitado");
+        // SDK v1 D42: o console também roda na thread de rede (Sail); o serviço de itens só aceita a thread do
+        // jogo. O pedido vai para a fila e sai no próximo update do Player; o log diz se foi entregue ou recusado.
+        ShipLuaHost::QueueOotItemGive(args[2]);
+        INFO_MESSAGE("Item Link-Span na fila; o Link recebe quando estiver livre (resultado no log)");
         return 0;
     }
 

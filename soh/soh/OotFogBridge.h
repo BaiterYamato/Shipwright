@@ -15,6 +15,8 @@ void LinkSpan_BeginFogFrame(void* play_state);
 void LinkSpan_EndFogFrame(void);
 void LinkSpan_ResetFogScene(void);
 int LinkSpan_TakeFogGrid(void* play_state, FastFogVolume* volume, const FastFogFlow** flow);
+/* SDK v1 (D5): 1 when a fog air profile asked for solar geometry in this play state (this or the previous frame). */
+int LinkSpan_FogAirRequestsSolar(const void* play_state);
 #ifdef __cplusplus
 }
 #endif

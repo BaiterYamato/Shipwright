@@ -25,6 +25,7 @@
 #include "oot_skeletons.h"
 #include "OotNativeSkeletons.h"
 #include "OotNativeHooks.h"
+#include "OotNativeGraphics.h"
 #include "OotNativePlayerAction.h"
 #include "OotNativePlayerBody.h"
 #include "oot_player_body.h"
@@ -533,6 +534,11 @@ void Open(const void*, int32_t) {
 }
 void Close() {
     --children;
+}
+std::array<uint8_t, 7> primColor{};
+void EmitPrimColor(void* gfx, uint8_t layer, uint8_t m, uint8_t l, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+    Check(gfx == &gfxTag, "V4 usa a memoria do quadro ativo");
+    primColor = { layer, m, l, r, g, b, a };
 }
 size_t Count(const std::string& op) {
     return static_cast<size_t>(std::count(ops.begin(), ops.end(), op));
@@ -1564,7 +1570,7 @@ static void TestActorDamageLuaHostContract() {
     manifest.id = "test.f2i_actor_damage";
     manifest.name = "Contrato Lua de dano no host";
     manifest.version = "0.1.0";
-    manifest.apiRange = ">=0.4 <0.6";
+    manifest.apiRange = ">=1.0.0 <2.0.0";
     manifest.entrypoint = "main.lua";
     manifest.loadPriority = 50;
     const auto loaded = host.LoadModFromManifestAndSource(manifest, R"lua(
@@ -2176,7 +2182,7 @@ int main(int argc, char** argv) {
         Check(refused, "randomizer queries run only on the owner thread");
         ShipLuaHost::BindOotRandoQueryBackend({});
     }
-    Check(policy.services.size() == 39 && policy.services[0].version == LINKSPAN_OOT_ENGINE_VERSION &&
+    Check(policy.services.size() == 45 && policy.services[0].version == LINKSPAN_OOT_ENGINE_VERSION &&
               policy.services[1].version == LINKSPAN_OOT_MOVEMENT_VERSION &&
               policy.services[2].version == LINKSPAN_OOT_MOVEMENT_VERSION_2 &&
               policy.services[3].version == LINKSPAN_OOT_RESOURCES_VERSION &&
@@ -2255,7 +2261,19 @@ int main(int argc, char** argv) {
               policy.services[37].size == sizeof(ShipOotFogV1) &&
               policy.services[38].name == LINKSPAN_OOT_FOG_SERVICE &&
               policy.services[38].version == LINKSPAN_OOT_FOG_VERSION_2 &&
-              policy.services[38].size == sizeof(ShipOotFogV2) && policy.onProviderUnload,
+              policy.services[38].size == sizeof(ShipOotFogV2) &&
+              // HOST-SLIM-002 A2: contrato gráfico V1 no fim.
+              policy.services[39].name == LINKSPAN_OOT_ENVIRONMENT_SERVICE &&
+              policy.services[39].size == sizeof(ShipOotEnvironmentV1) &&
+              policy.services[40].name == LINKSPAN_OOT_SNAPSHOTS_SERVICE &&
+              policy.services[40].size == sizeof(ShipOotSnapshotsV1) &&
+              policy.services[41].name == LINKSPAN_OOT_MATERIALS_SERVICE &&
+              policy.services[41].size == sizeof(ShipOotMaterialsV1) &&
+              policy.services[42].name == LINKSPAN_OOT_WORLD_GRAPH_SERVICE &&
+              policy.services[42].size == sizeof(ShipOotWorldGraphsV1) &&
+              policy.services[43].name == LINKSPAN_OOT_FOG_BOX_SERVICE &&
+              policy.services[43].version == LINKSPAN_OOT_GRAPHICS_SERVICE_VERSION &&
+              policy.services[43].size == sizeof(ShipOotFogBoxServiceV1) && policy.onProviderUnload,
           "host deve publicar engine, movement V1/V2, resources V1/V2/V3, registry V1/V2, ocarina V1, scenes V1/V2/V3, "
           "save V1, items V1/V2/V3, actors V1, camera V1, render V1/V2, world V1, colliders V1, skeletons V1, "
           "text V1, randomizer V1 e anchor V1, com as versões novas no fim");
@@ -3506,6 +3524,13 @@ int main(int argc, char** argv) {
                   policy.hooks->FindPoint(LINKSPAN_OOT_HOOK_LIGHT_FAIRY, LINKSPAN_OOT_HOOK_LIGHT_FAIRY_VERSION) != 0,
               "pontos oot.light.point_color v2 e oot.light.fairy");
         const auto* render = static_cast<const ShipOotRenderV3*>(policy.services[25].table);
+        const auto& renderV4 = policy.services.back();
+        Check(renderV4.name == LINKSPAN_OOT_RENDER_SERVICE && renderV4.version == LINKSPAN_OOT_RENDER_VERSION_4 &&
+                  renderV4.size == sizeof(ShipOotRenderV4), "policy publica Render V4 junto da V3");
+        const auto* colorRender = static_cast<const ShipOotRenderV4*>(renderV4.table);
+        Check(colorRender->size == sizeof(ShipOotRenderV4) && colorRender->matrix_push == render->matrix_push &&
+                  colorRender->draw_native_display_list == render->draw_native_display_list &&
+                  colorRender->interpolation_end == render->interpolation_end, "V4 preserva callbacks V3");
         Check(render->matrix_push == static_cast<const ShipOotRenderV2*>(policy.services[21].table)->matrix_push &&
                   render->set_toon_shadow_params ==
                       static_cast<const ShipOotRenderV2*>(policy.services[21].table)->set_toon_shadow_params,
@@ -3521,7 +3546,11 @@ int main(int argc, char** argv) {
         bridge.frameInfo = Frame;
         bridge.interpolationOpen = Open;
         bridge.interpolationClose = Close;
+        bridge.emitPrimColor = EmitPrimColor;
         ShipLuaHost::SetOotViewBridge(bridge);
+
+        Check(colorRender->emit_prim_color(0, 1, 2, 3, 4, 5, 6) == SHIP_NATIVE_UNSUPPORTED &&
+                  primColor == std::array<uint8_t, 7>{}, "cor V4 fora de escopo");
 
         int dl = 0;
         const void* mtx = &dl;
@@ -3542,6 +3571,11 @@ int main(int argc, char** argv) {
               "frame info inválido");
 
         ShipLuaHost::EnterOotRenderScope(&gfxTag);
+        Check(colorRender->emit_prim_color(2, 1, 2, 3, 4, 5, 6) == SHIP_NATIVE_INVALID_ARGUMENT &&
+                  primColor == std::array<uint8_t, 7>{}, "cor V4 rejeita camada invalida");
+        Check(colorRender->emit_prim_color(1, 17, 38, 51, 83, 131, 209) == SHIP_NATIVE_OK &&
+                  primColor == std::array<uint8_t, 7>{ 1, 17, 38, 51, 83, 131, 209 },
+              "cor V4 entrega camada e componentes por valor");
         Check(render->matrix_translate_new(1.0f, 0.0f, 0.0f) == SHIP_NATIVE_INVALID_ARGUMENT && ops.empty(),
               "translate_new exige push do mod");
         Check(render->matrix_push() == SHIP_NATIVE_OK &&
@@ -3815,6 +3849,24 @@ int main(int argc, char** argv) {
         buttons = { 0xFF, 0xFF, 0xEE, 0xFF };
         ShipLuaHost::RestoreOotItemButtons({});
         Check(buttons[2] == 0xFF, "id sintético sem nome salvo sai do botão");
+
+        // SDK-V1-INTEGRATE2 (D22/S2): botões C da outra idade (childEquips/adultEquips) também vão pelo nome.
+        const uint8_t otherAge[4] = { 0xFF, bomb, 0x05, 0xEE };
+        auto equipSaved = ShipLuaHost::ExportOotEquipButtons(otherAge);
+        Check(equipSaved.size() == 1 && equipSaved[1] == "autor.bomba",
+              "outra idade: só item de mod registrado, pelo nome");
+        equipSaved[3] = "autor.sumiu";
+        uint8_t loadedItems[4] = { 0xFF, 0xFF, 0x05, 0xFF };
+        uint8_t loadedSlots[3] = { 0xFF, 0x02, 0x04 };
+        ShipLuaHost::RestoreOotEquipButtons(equipSaved, loadedItems, loadedSlots, 0xFF);
+        Check(loadedItems[1] == bomb && loadedSlots[0] == 0xFF && loadedItems[2] == 0x05 && loadedSlots[1] == 0x02 &&
+                  loadedItems[3] == 0xFF && loadedSlots[2] == 0xFF,
+              "outra idade: nome volta a id, vanilla fica, nome desconhecido esvazia");
+        uint8_t rewritten[4] = { 0xFF, 0x05, 0xFF, LINKSPAN_OOT_ITEMS_FIRST_ID + 1 };
+        uint8_t rewrittenSlots[3] = { 0x01, 0xFF, 0xFF };
+        ShipLuaHost::RestoreOotEquipButtons({ { 1, "autor.bomba" } }, rewritten, rewrittenSlots, 0xFF);
+        Check(rewritten[1] == 0x05 && rewrittenSlots[0] == 0x01 && rewritten[3] == LINKSPAN_OOT_ITEMS_FIRST_ID + 1,
+              "outra idade: item posto pelo 9.3.0 fica; botão sem nome salvo não muda");
 
         int16_t actorId = -1;
         ShipOotActorTypeSpecV1 actorSpec{ sizeof(actorSpec), "autor.orbe", 7,       0,       1,      0x150,
@@ -4695,9 +4747,15 @@ int main(int argc, char** argv) {
         Check(same == "public-probe sin=ok:1.000 icons=ok:1 extra=unsupported:0 qual=unsupported:0 miss=unsupported:0",
               "probe 1.4 com layout igual resolve só o catálogo");
         auto other = *manifest.value;
-        other.provider->hostLayoutId = std::string(64, '0');
+        other.provider->hostLayoutId = std::string(64, LINKSPAN_OOT_LAYOUT_ID[0] == '0' ? '1' : '0');
+        const auto otherReport = report(other);
+        std::cout << otherReport << '\n';
+        Check(otherReport.starts_with("load: host_layout_id ") &&
+                  otherReport.find("disabled before loading its library") != std::string::npos,
+              "SDK v1 (D4): layout diferente desliga o mod antes da DLL, com motivo claro");
+        other.provider->hostLayoutId.clear();
         Check(report(other).starts_with("public-probe sin=unsupported"),
-              "layout diferente: carrega, mas o caminho público fica UNSUPPORTED");
+              "sem host_layout_id: carrega, mas o caminho público fica UNSUPPORTED");
         return failures ? 1 : 0;
     }
     if ((argc == 3 || argc == 4) && std::string(argv[2]) != "public") {
@@ -4743,6 +4801,14 @@ int main(int argc, char** argv) {
             return catalog->resolve(name, address);
         };
         auto loaded = ShipLua::NativeProvider::Load(*manifest.value, argv[1], dmrPolicy);
+        if (scenario == "bad-layout") {
+            // SDK v1 (D4): reação única — desligado antes da DLL, sem consultar catálogo nem caminho privado.
+            Check(!loaded.isOk() && loaded.message.starts_with("host_layout_id ") && resolvedNames.empty() &&
+                      privateResolves == 0,
+                  "DMR com layout divergente é desligado antes de carregar");
+            std::cout << "DMR bad-layout recusado: " << loaded.message << '\n';
+            return failures ? 1 : 0;
+        }
         if (!loaded.isOk()) {
             std::cerr << loaded.message;
             return 1;

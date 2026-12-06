@@ -59,14 +59,45 @@ set(nei_sync_flags "")
 if(NEI_ALLOW_OVERLAY_CONFLICTS)
     set(nei_sync_flags "--permitir-conflitos")
 endif()
+# As sombras de gen_compat.py incluem o header do host pela árvore que o SDK compila (OOT_NATIVE_INCLUDE_DIRS), não
+# pela fonte deste nei-core: com duas árvores, o mesmo header entraria por dois caminhos (C2011).
+set(nei_sdk_host_root "")
+foreach(nei_include_dir IN LISTS OOT_NATIVE_INCLUDE_DIRS)
+    if(nei_include_dir MATCHES "^(.+)/soh/include/?$")
+        set(nei_sdk_host_root "${CMAKE_MATCH_1}")
+        break()
+    endif()
+endforeach()
+if(NOT nei_sdk_host_root)
+    message(FATAL_ERROR "OOT_NATIVE_INCLUDE_DIRS sem <raiz>/soh/include: não dá para achar a árvore do host do SDK")
+endif()
+message(STATUS "nei-core: headers do host pela árvore do SDK ${nei_sdk_host_root}")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${fork_src}/sync.py" "${host_root}" "${nei_fork_dir}" "${NEI_HOST_SYMBOLS}"
-    ${nei_sync_flags} RESULT_VARIABLE nei_sync_result)
+    ${nei_sync_flags} "--sdk-root=${nei_sdk_host_root}" RESULT_VARIABLE nei_sync_result)
 if(nei_sync_result EQUAL 3)
     message(FATAL_ERROR "fork/sync.py: funções do overlay em conflito (lista acima); resolva em fork/overlay-merges/ "
         "ou configure com -DNEI_ALLOW_OVERLAY_CONFLICTS=ON")
 elseif(NOT nei_sync_result EQUAL 0)
     message(FATAL_ERROR "fork/sync.py falhou; confira se o commit do fork está no git do host")
 endif()
+# SDK v1 (N2): pins da cópia do fork, da mesma árvore (host_root) e no mesmo momento (este configure) do sync.py. O
+# build compara com os pins da árvore do SDK (linkspan_nei_patch_pins, --expect) e falha se divergirem. Os arquivos das
+# funções pinadas, nas duas árvores, disparam um novo configure quando mudam.
+set(nei_fork_pins "${nei_fork_dir}/fork-pins.json")
+set(nei_fork_pin_files "${nei_fork_dir}/fork-pins-files.txt")
+execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${fork_src}/gen_internal_list.py" --nei-fork "${nei_fork_dir}"
+    --sdk-root "${nei_sdk_host_root}" --pin-root "${host_root}" --out-snapshot "${nei_fork_pins}"
+    --out-depends "${nei_fork_pin_files}" RESULT_VARIABLE nei_fork_pins_result)
+if(NOT nei_fork_pins_result EQUAL 0)
+    message(FATAL_ERROR "fork/gen_internal_list.py: não deu para tirar os pins da cópia do fork de ${host_root}")
+endif()
+file(STRINGS "${nei_fork_pin_files}" nei_fork_pinned_sources ENCODING UTF-8)
+foreach(nei_pinned_source IN LISTS nei_fork_pinned_sources)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${host_root}/${nei_pinned_source}" "${nei_sdk_host_root}/${nei_pinned_source}")
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${fork_src}/gen_internal_list.py" "${nei_sdk_host_root}/tools/linkspan_source_pin.py")
 # Funções que o fork acrescentou em arquivos do host; a do z_player.c (extracted/unit) entra no player_unit.c.
 file(GLOB nei_fork_extracted "${nei_fork_dir}/extracted/*.c")
 
@@ -95,7 +126,8 @@ add_custom_command(OUTPUT "${nei_imports_asm}" "${nei_imports_c}"
     COMMAND "${Python3_EXECUTABLE}" "${fork_src}/gen_imports.py"
         "--obj;$<JOIN:$<TARGET_OBJECTS:nei_fork>,;--obj;>"
         --symbols "${NEI_HOST_SYMBOLS}" --out-asm "${nei_imports_asm}" --out-c "${nei_imports_c}"
-        --report "${nei_fork_dir}/nei_host_imports.txt"
+        --report "${nei_fork_dir}/nei_host_imports.txt" --out-names "${nei_fork_dir}/nei_host_names.txt"
+    BYPRODUCTS "${nei_fork_dir}/nei_host_names.txt"
     DEPENDS nei_fork $<TARGET_OBJECTS:nei_fork> "${fork_src}/gen_imports.py" "${NEI_HOST_SYMBOLS}"
     COMMAND_EXPAND_LISTS VERBATIM)
 
@@ -202,6 +234,21 @@ foreach(target linkspan_nei_core linkspan_nei_demo)
     endforeach()
 endforeach()
 
+# SDK v1 (D13): o que o NEI pede ao acesso interno "nei-core" do host e o pin de cada função do host que o fork
+# sobrepõe (os 7 desvios fixos + as sobrepostas do overlay). Roda a cada build depois da DLL (os nomes saem do
+# gen_imports.py) e só regrava o que mudou. Os pins são do fonte da árvore do host do SDK, a mesma que o host usa
+# no catálogo dele (tools/gen-internal-catalog.py); o pacote leva provider/patch-pins.json e o SHA-256 dele.
+# N2: --expect falha o build (e apaga o patch-pins.json) se esses pins divergirem dos da cópia do fork (fork-pins.json).
+set(nei_internal_list "${CMAKE_BINARY_DIR}/nei-internal-catalog.txt")
+add_custom_target(linkspan_nei_patch_pins ALL
+    COMMAND "${Python3_EXECUTABLE}" -B "${fork_src}/gen_internal_list.py"
+        --names "${nei_fork_dir}/nei_host_names.txt" --nei-fork "${nei_fork_dir}" --sdk-root "${nei_sdk_host_root}"
+        --out-list "${nei_internal_list}" --out-pins "${provider_dir}/patch-pins.json" --expect "${nei_fork_pins}"
+    BYPRODUCTS "${nei_internal_list}" "${provider_dir}/patch-pins.json"
+    COMMENT "nei-core: lista interna nei-core e patch-pins.json"
+    VERBATIM)
+add_dependencies(linkspan_nei_patch_pins linkspan_nei_core)
+
 enable_testing()
 add_test(NAME linkspan_nei_core_tests COMMAND linkspan_nei_core_tests)
 add_test(NAME linkspan_nei_lantern_tests COMMAND linkspan_nei_lantern_tests)
@@ -210,5 +257,13 @@ add_test(NAME linkspan_nei_backend_tests COMMAND linkspan_nei_backend_tests)
 add_test(NAME linkspan_nei_inventory_controls_tests COMMAND linkspan_nei_inventory_controls_tests)
 add_test(NAME linkspan_nei_motion_visuals_tests COMMAND linkspan_nei_motion_visuals_tests)
 # readapt.py refaz resoluções do overlay quando só o host mudou (repositórios git temporários, sem rede).
+# O host do SDK oferece tudo o que o NEI pede (mesma lista, todo nome presente, todo desvio marcado como patch).
+add_test(NAME linkspan_nei_internal_catalog_check COMMAND "${Python3_EXECUTABLE}" -B
+    "${nei_sdk_host_root}/tools/gen-internal-catalog.py" --root "${nei_sdk_host_root}"
+    --list "${nei_sdk_host_root}/tools/internal-catalog-nei.txt" --check-provider "${nei_internal_list}")
 add_test(NAME linkspan_nei_readapt_tests COMMAND "${Python3_EXECUTABLE}" -B -m unittest test_readapt
          WORKING_DIRECTORY "${fork_src}")
+# N2: pins da cópia do fork × pins da árvore do SDK (árvores falsas; o normalizador é o do SDK).
+add_test(NAME linkspan_nei_internal_list_tests COMMAND "${Python3_EXECUTABLE}" -B -m unittest test_internal_list
+         WORKING_DIRECTORY "${fork_src}")
+set_tests_properties(linkspan_nei_internal_list_tests PROPERTIES ENVIRONMENT "NEI_SDK_ROOT=${nei_sdk_host_root}")

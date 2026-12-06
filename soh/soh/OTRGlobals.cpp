@@ -400,7 +400,19 @@ void CheckAndCreateModFolder() {
             modsPath = Ship::Context::GetPathRelativeToAppDirectory("mods", appShortName);
             std::string filePath = modsPath + "/custom_mod_files_go_here.txt";
             if (std::filesystem::create_directories(modsPath)) {
-                std::ofstream(filePath).close();
+                std::ofstream out(filePath);
+                out << "Link-Span mods (.shipmod or folders with manifest.toml) go here.\n"
+                       "Loose .o2r/.otr/.ootrs resource packs belong in the resourcepacks/ folder.\n";
+            }
+        }
+        std::string resourcePacksPath = Ship::Context::LocateFileAcrossAppDirs("resourcepacks", appShortName);
+        if (!std::filesystem::exists(resourcePacksPath)) {
+            resourcePacksPath = Ship::Context::GetPathRelativeToAppDirectory("resourcepacks", appShortName);
+            std::string filePath = resourcePacksPath + "/resource_packs_go_here.txt";
+            if (std::filesystem::create_directories(resourcePacksPath)) {
+                std::ofstream out(filePath);
+                out << "Loose .o2r/.otr/.ootrs asset packs go here.\n"
+                       "Link-Span mods (.shipmod or folders with manifest.toml) belong in the mods/ folder.\n";
             }
         }
     } catch ([[maybe_unused]] std::filesystem::filesystem_error const& ex) {

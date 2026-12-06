@@ -1,6 +1,7 @@
 #include "OotNativeEngine.h"
 #include "OotNativeEscape.h"
 #include "OotNativeHooks.h"
+#include "OotNativeGraphics.h"
 #include "OotNativePlayerAction.h"
 #include "OotNativePlayerBody.h"
 #include "OotNativeItems.h"
@@ -910,6 +911,7 @@ ShipLua::NativeProviderPolicy CreateOotNativePolicy() {
     InitializeOotNativeAnchor(gameThread);
     InitializeOotNativeActorModels(gameThread);
     InitializeOotNativeJsonTypes(gameThread);
+    InitializeOotGraphics(gameThread); // HOST-SLIM-002 A2
     ShipLua::NativeProviderPolicy policy;
     policy.enabled = true;
     policy.services.push_back(
@@ -1000,6 +1002,8 @@ ShipLua::NativeProviderPolicy CreateOotNativePolicy() {
         ReleaseOotRenderOwner(owner);
         ReleaseOotLightOwner(owner);
         ReleaseOotResourceOwner(owner);
+        // HOST-SLIM-002 A2 (1c/1d): handles do dono já bloqueado; limpeza pelo mapa handle → dono do acquire.
+        ReleaseOotGraphicsOwner(owner);
     };
     const auto& randomizerV2 = GetOotNativeRandomizerServiceV2();
     policy.services.push_back(
@@ -1031,6 +1035,26 @@ ShipLua::NativeProviderPolicy CreateOotNativePolicy() {
     policy.services.push_back({ LINKSPAN_OOT_FOG_SERVICE, LINKSPAN_OOT_FOG_VERSION, sizeof(fog), &fog });
     const auto& fogFlow = GetOotNativeFogFlowService();
     policy.services.push_back({ LINKSPAN_OOT_FOG_SERVICE, LINKSPAN_OOT_FOG_VERSION_2, sizeof(fogFlow), &fogFlow });
+    // HOST-SLIM-002 A2: contrato gráfico V1 (oot_graphics_services.h), no fim para não mover os anteriores.
+    const auto& environment = GetOotNativeEnvironmentService();
+    policy.services.push_back({ LINKSPAN_OOT_ENVIRONMENT_SERVICE, LINKSPAN_OOT_GRAPHICS_SERVICE_VERSION,
+                                sizeof(environment), &environment });
+    const auto& snapshots = GetOotNativeSnapshotsService();
+    policy.services.push_back(
+        { LINKSPAN_OOT_SNAPSHOTS_SERVICE, LINKSPAN_OOT_GRAPHICS_SERVICE_VERSION, sizeof(snapshots), &snapshots });
+    const auto& materials = GetOotNativeMaterialsService();
+    policy.services.push_back(
+        { LINKSPAN_OOT_MATERIALS_SERVICE, LINKSPAN_OOT_GRAPHICS_SERVICE_VERSION, sizeof(materials), &materials });
+    const auto& worldGraphs = GetOotNativeWorldGraphsService();
+    policy.services.push_back({ LINKSPAN_OOT_WORLD_GRAPH_SERVICE, LINKSPAN_OOT_GRAPHICS_SERVICE_VERSION,
+                                sizeof(worldGraphs), &worldGraphs });
+    const auto& fogBox = GetOotNativeFogBoxService();
+    policy.services.push_back(
+        { LINKSPAN_OOT_FOG_BOX_SERVICE, LINKSPAN_OOT_GRAPHICS_SERVICE_VERSION, sizeof(fogBox), &fogBox });
+    // HOST-SLIM-002 A3: render V4 (emit_prim_color inline), no fim para não mover os anteriores.
+    const auto& renderV4 = GetOotNativeRenderServiceV4();
+    policy.services.push_back(
+        { LINKSPAN_OOT_RENDER_SERVICE, LINKSPAN_OOT_RENDER_VERSION_4, sizeof(renderV4), &renderV4 });
     return policy;
 }
 } // namespace ShipLuaHost

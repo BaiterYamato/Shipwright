@@ -49,6 +49,9 @@ struct OotViewBridge {
     ShipNativeStatus (*frameInfo)(ShipOotRenderFrameInfoV1* info) = nullptr;
     void (*interpolationOpen)(const void* key, int32_t child) = nullptr;
     void (*interpolationClose)() = nullptr;
+    // V4: gDPSetPrimColor inline na display list da camada (zero ponteiro de DLL retido).
+    void (*emitPrimColor)(void* gfx, uint8_t layer, uint8_t m, uint8_t l, uint8_t r, uint8_t g, uint8_t b,
+                          uint8_t a) = nullptr;
 };
 
 void SetOotViewBridge(const OotViewBridge& bridge);
@@ -66,6 +69,7 @@ void NotifyOotCameraCleared(void* play, int16_t camera);
 const ShipOotRenderV1& GetOotNativeRenderService();
 const ShipOotRenderV2& GetOotNativeRenderServiceV2();
 const ShipOotRenderV3& GetOotNativeRenderServiceV3();
+const ShipOotRenderV4& GetOotNativeRenderServiceV4();
 void ReleaseOotRenderOwner(std::string_view owner);
 
 // Uma vez por frame, antes do update das câmeras: perde a posse se a câmera mudou,

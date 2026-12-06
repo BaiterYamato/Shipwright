@@ -209,6 +209,8 @@ def main():
     parser.add_argument("--out-asm", required=True, help="saída MASM x64")
     parser.add_argument("--out-c", required=True, help="saída C")
     parser.add_argument("--report", help="relatório opcional")
+    # SDK v1 (D13): nomes pedidos ao resolve_symbol, um por linha, para a lista de acesso interno do host.
+    parser.add_argument("--out-names", help="saída opcional: nomes resolvidos (funções e dados)")
     args = parser.parse_args()
 
     try:
@@ -268,6 +270,9 @@ def main():
             (data_names if address_of else functions).append((name, lookup))
 
     write_asm(args.out_asm, functions)
+    if args.out_names:
+        with open(args.out_names, "w", encoding="utf-8", newline="\n") as file:
+            file.write("".join(lookup + "\n" for lookup in sorted({lookup for _, lookup in functions + data_names})))
     write_c(args.out_c, sha256, functions, data_names, args.data_prefix)
     if args.report:
         report_lines = [f"funções: {len(functions)}", f"dados: {len(data_names)}", f"ignorados: {len(ignored)}",

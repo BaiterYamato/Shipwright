@@ -13,15 +13,13 @@
 #include <windows.h>
 #include "GeometryShadow.h"
 #include "FairyLightCap.h"
-#include "soh/Enhancements/Graphics/WaterRipple/WaterRipple.h"
-#include "soh/Enhancements/Graphics/Decals/ImpactDecals.h"
-#include "soh/Enhancements/Graphics/Weather/WetSurface.h"
-#include "soh/Enhancements/Graphics/Weather/WindField.h"
+#include "soh/native/OotNativeGraphics.h"
+#include "soh/OotFogBridge.h"
 #include <wrl/client.h>
 #include <fast/Fast3dWindow.h>
 #include <fast/backends/gfx_direct3d_common.h>
 #include "PackGpuTimingsDX11.h"
-#include <fast/labpbr_kokiri.h>
+#include <fast/surface_materials.h>
 #include <fast/screen_projection.h>
 #include <fast/world_postprocess.h>
 #include <ship/Context.h>
@@ -107,11 +105,11 @@ struct IrisConstants {
     float info[4]; // Quadro anterior válido, duração do quadro, ajuste de aspecto atual, fim da névoa.
     // Relógio de render (não o de gameplay, 20 Hz): quadros desenhados (mod 720720) e segundos (mod 3600), como
     // frameCounter e frameTimeCounter do Iris. Com a câmera interpolada há vários quadros por quadro de jogo.
-    // zw: rampa da névoa nativa em u (PolicromaFeatureFogRamp), início e fim já suavizados; {0, 0} = ausente.
+    // zw: rampa da névoa nativa em u (LINKSPAN_OOT_GRAPH_FEATURE_FOG_RAMP), início e fim já suavizados; {0, 0} = ausente.
     float clock[4];
-    // Parâmetros do provider (setParameters da ponte V3), por exemplo a altura das nuvens de um pack Iris.
+    // Parâmetros do provider (set_parameters de linkspan.oot.world_graph), por exemplo a altura das nuvens.
     float parameters[4];
-    // Vetor 12 (PolicromaFeatureSkyExposure): x = quanto céu o jogador vê (0..1, suavizado), y = envCtx.indoors,
+    // Vetor 12 (LINKSPAN_OOT_GRAPH_FEATURE_SKY_EXPOSURE): x = quanto céu o jogador vê (0..1, suavizado), y = envCtx.indoors,
     // z = envCtx.skyboxDisabled, w = skyboxId; y, z e w crus, sem suavizar.
     float sky[4];
 };
@@ -254,12 +252,13 @@ bool TemporalCameraCut(const CameraConstants& current, const CameraConstants& pr
     return false;
 }
 
-// b6: molhado (2 vetores, packs antigos) seguido do campo de vento (mais 2, R054).
-struct WeatherConstants {
-    WetSurface::Frame wet;
-    WindField::Frame wind;
-};
-static_assert(sizeof(WeatherConstants) == 64);
+// HOST-SLIM-002: b5–b7 vêm de bindings de snapshots de mods, com os tamanhos fixos do contrato.
+constexpr UINT RippleBytes = LINKSPAN_OOT_GRAPH_CB_WATER_RIPPLE_VECTORS * 16;
+constexpr UINT WeatherBytes = LINKSPAN_OOT_GRAPH_CB_WEATHER_VECTORS * 16;
+constexpr UINT DecalsBytes = LINKSPAN_OOT_GRAPH_CB_DECALS_VECTORS * 16;
+constexpr size_t BindingSlots = LINKSPAN_OOT_GRAPH_CB_LAST + 1;
+// Maior textura aceita para o campo t4 (RGBA16F).
+constexpr uint32_t MaxRippleSide = 1024;
 
 using SceneVector = std::array<float, 4>;
 // A direcao solar publicada ao pack continua intacta. So o mapa usa a luz oposta a noite.
@@ -287,17 +286,11 @@ constexpr size_t MaxWaterBoxes = 8;
 // (GFX-UNIFY-001, 12/11: antes eram só Kokiri, Lost Woods, Graveyard e Hyrule Field; Zora's River ficava sem
 // a sombra do Link). Fora das áreas Unbound, o pack aplica só a sombra quando o mapa é válido.
 bool UsesSolarGeometry(const PlayState& play, bool lightsFog = false) {
-    // Kokiri's exterior uses the fogged horizon without the normal skybox.
-    // A pack that requests solar scattering can capture its outdoor occluders.
-    // Só com o feixe ligado (GFX-PBR-001, 20/11): no padrão a sala 0 de Kokiri fica como antes da integração.
     if (play.skyboxId == SKYBOX_NORMAL_SKY && !play.envCtx.skyboxDisabled)
         return true;
-    if (!(lightsFog && play.sceneNum == SCENE_KOKIRI_FOREST && play.roomCtx.curRoom.num == 0 &&
-          play.skyboxId == SKYBOX_UNSET_1D))
-        return false;
-    const auto cvars = Ship::Context::GetRawInstance()->GetConsoleVariables();
-    return cvars->GetInteger(CVAR_DEVELOPER_TOOLS("FogreKokiriShaftStrength"), 0) > 0 ||
-           cvars->GetInteger(CVAR_DEVELOPER_TOOLS("FogreKokiriCanopy"), 0) > 0;
+    // Fogged horizon without the normal skybox: a pack that requests solar scattering captures the outdoor occluders
+    // only when a mod's fog air profile asked for them (SDK v1, D5). The host keeps no scene list here.
+    return lightsFog && play.skyboxId == SKYBOX_UNSET_1D && LinkSpan_FogAirRequestsSolar(&play) != 0;
 }
 
 struct SceneConstants {
@@ -487,7 +480,24 @@ struct WorldSnapshot {
     float irisFogEnd = 0.0f;
     FogRamp irisFogRamp{};
     SkyFacts irisSky{ SkyOpennessOpen, 0.0f, 0.0f, 0.0f };
+    // HOST-SLIM-002: dados de mods capturados na thread do jogo e lidos no replay.
+    std::shared_ptr<const ShaderPacks::TransmissionMaterials> transmission;
+    std::array<std::shared_ptr<const std::vector<uint8_t>>, BindingSlots> bindings{};
+    std::shared_ptr<const std::vector<uint8_t>> rippleField;
+    uint32_t rippleWidth = 0, rippleHeight = 0;
+    uint64_t rippleRevision = 0;
 };
+
+// Transmissão da cena, tirada do registro de materiais na thread do jogo; MatchWorldMaterial lê esta cópia no
+// replay.
+std::atomic<std::shared_ptr<const ShaderPacks::TransmissionMaterials>> frameTransmission;
+
+std::shared_ptr<const ShaderPacks::TransmissionMaterials> TransmissionForScene(int32_t scene) {
+    auto materials = std::make_shared<ShaderPacks::TransmissionMaterials>();
+    for (const auto& material : ShipLuaHost::OotTransmissionMaterialsForScene(scene))
+        materials->push_back({ static_cast<unsigned>(material.scene), material.texture, material.tint, material.light });
+    return materials;
+}
 
 // Display lists carry a ticket. Matrix addresses are only lookup keys during replay.
 std::mutex worldSnapshotsMutex;
@@ -496,8 +506,10 @@ uint32_t worldTicket = 0;
 
 uint32_t QueueWorldSnapshot(GraphicsContext* gfxCtx, const std::shared_ptr<WorldPass>& pass,
                             bool captureCamera, bool captureScene, bool captureShadow,
-                            bool captureGeometryShadow, bool lightsFog,
-                            const ShaderPacks::TransmissionMaterials* shadowMaterials, size_t pointLightCapacity) {
+                            bool captureGeometryShadow, bool lightsFog, bool pointShadowMaterials,
+                            size_t pointLightCapacity,
+                            const std::array<ShaderPacks::SnapshotBinding, BindingSlots>* bindings = nullptr,
+                            const std::string* rippleSnapshot = nullptr) {
     auto* play = gPlayState;
     if (!play || play->state.gfxCtx != gfxCtx)
         return 0;
@@ -505,6 +517,32 @@ uint32_t QueueWorldSnapshot(GraphicsContext* gfxCtx, const std::shared_ptr<World
     WorldSnapshot snapshot{};
     snapshot.pass = pass;
     snapshot.sceneId = play->sceneNum;
+    snapshot.transmission = TransmissionForScene(play->sceneNum);
+    frameTransmission.store(snapshot.transmission);
+    const ShaderPacks::TransmissionMaterials* shadowMaterials =
+        pointShadowMaterials ? snapshot.transmission.get() : nullptr;
+    // Snapshots dos mods na época atual. Tamanho ou schema diferente do binding = buffer zerado.
+    if (bindings) {
+        for (size_t slot = 0; slot < bindings->size(); ++slot) {
+            const auto& binding = (*bindings)[slot];
+            ShipLuaHost::OotSnapshotView data;
+            if (!binding.snapshot.empty() && ShipLuaHost::ReadOotSnapshot(binding.snapshot, data) &&
+                data.desc.schema_version == binding.schema && data.bytes && data.bytes->size() == binding.bytes)
+                snapshot.bindings[slot] = data.bytes;
+        }
+    }
+    if (rippleSnapshot && !rippleSnapshot->empty()) {
+        ShipLuaHost::OotSnapshotView data;
+        if (ShipLuaHost::ReadOotSnapshot(*rippleSnapshot, data) &&
+            data.desc.kind == LINKSPAN_OOT_SNAPSHOT_RGBA16F_TEXTURE && data.bytes && data.desc.width &&
+            data.desc.height && data.desc.width <= MaxRippleSide && data.desc.height <= MaxRippleSide &&
+            data.bytes->size() == size_t{ data.desc.width } * data.desc.height * 8) {
+            snapshot.rippleField = data.bytes;
+            snapshot.rippleWidth = data.desc.width;
+            snapshot.rippleHeight = data.desc.height;
+            snapshot.rippleRevision = data.revision;
+        }
+    }
     if (captureCamera) {
         if (!view.projectionPtr || !view.viewingPtr)
             return 0;
@@ -654,7 +692,13 @@ struct WorldPass {
     ComPtr<ID3D11Buffer> pointShadowBuffer;
     ComPtr<ID3D11Buffer> weatherBuffer;
     ComPtr<ID3D11Buffer> decalsBuffer;
-    std::shared_ptr<const ShaderPacks::TransmissionMaterials> transmissionMaterials;
+    // HOST-SLIM-002: bindings do grafo por slot (b5..b7, b11..b13) e buffers dos slots livres.
+    std::array<ShaderPacks::SnapshotBinding, BindingSlots> slotBindings{};
+    std::array<ComPtr<ID3D11Buffer>, BindingSlots> extraBuffers;
+    std::string rippleSnapshot;
+    // Snapshot do quadro em DrawWorld; válido só durante a chamada.
+    const WorldSnapshot* frame = nullptr;
+    uint32_t rippleWidth = 0, rippleHeight = 0;
     TransmissionConstants transmissionConstants{};
     std::array<PointShadowConstants, MaxPointLights> pointShadowConstants{};
     ComPtr<ID3D11ShaderResourceView> sunShadowView;
@@ -812,7 +856,6 @@ struct WorldPass {
     ComPtr<ID3D11Texture2D> rippleTexture;
     ComPtr<ID3D11ShaderResourceView> rippleView;
     ComPtr<ID3D11Buffer> rippleBuffer;
-    std::vector<uint16_t> rippleTexels;
     uint64_t rippleVersion = 0;
     bool drawn = false;
     bool reportedInterpolatedCamera = false;
@@ -832,7 +875,9 @@ struct WorldPass {
         transmissionConstants = {};
         size_t materialCount = 0, triangleCount = 0;
         const auto geometry = Fast::ReadWorldTransmission();
-        for (const auto& material : *transmissionMaterials) {
+        if (!frame || !frame->transmission)
+            return;
+        for (const auto& material : *frame->transmission) {
             if (material.scene != sceneId)
                 continue;
             for (const auto& triangle : geometry) {
@@ -1064,32 +1109,48 @@ struct WorldPass {
         return true;
     }
 
-    // Textura do campo de onda em t4 e constantes em b5, fora dos quatro slots de entrada do manifesto.
+    // HOST-SLIM-002: campo de onda em t4 (snapshot RGBA16F do mod de água) e constantes em b5 (binding). Sem
+    // snapshot, textura 1x1 zerada e b5 zerado: o pack lê água parada.
     bool PrepareWaterRipple(ID3D11DeviceContext& ctx) {
-        if (!rippleView) {
-            D3D11_TEXTURE2D_DESC desc{};
-            desc.Width = desc.Height = WaterRipple::Side;
-            desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
-            desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (!rippleBuffer) {
             D3D11_BUFFER_DESC buffer{};
-            buffer.ByteWidth = sizeof(WaterRipple::Frame);
+            buffer.ByteWidth = RippleBytes;
             buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-            const std::vector<uint16_t> zero(size_t{ WaterRipple::Side } * WaterRipple::Side * 4, 0);
-            const D3D11_SUBRESOURCE_DATA initial{ zero.data(), WaterRipple::Side * 8, 0 };
-            if (FAILED(device->CreateTexture2D(&desc, &initial, rippleTexture.GetAddressOf())) ||
-                FAILED(device->CreateShaderResourceView(rippleTexture.Get(), nullptr, rippleView.GetAddressOf())) ||
-                FAILED(device->CreateBuffer(&buffer, nullptr, rippleBuffer.GetAddressOf()))) {
-                rippleView.Reset();
+            if (FAILED(device->CreateBuffer(&buffer, nullptr, rippleBuffer.GetAddressOf()))) {
                 usesWaterRipple = false;
                 return false;
             }
         }
-        WaterRipple::Frame frame{};
-        if (WaterRipple::Read(rippleVersion, rippleTexels, frame)) {
-            ctx.UpdateSubresource(rippleTexture.Get(), 0, nullptr, rippleTexels.data(), WaterRipple::Side * 8, 0);
+        const auto* field = frame ? frame->rippleField.get() : nullptr;
+        const uint32_t width = field ? frame->rippleWidth : 1, height = field ? frame->rippleHeight : 1;
+        if (!rippleView || width != rippleWidth || height != rippleHeight || (!field && rippleVersion)) {
+            D3D11_TEXTURE2D_DESC desc{};
+            desc.Width = width;
+            desc.Height = height;
+            desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+            desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            const std::vector<uint16_t> zero(size_t{ width } * height * 4, 0);
+            const D3D11_SUBRESOURCE_DATA initial{ zero.data(), width * 8, 0 };
+            rippleView.Reset();
+            rippleTexture.Reset();
+            if (FAILED(device->CreateTexture2D(&desc, &initial, rippleTexture.GetAddressOf())) ||
+                FAILED(device->CreateShaderResourceView(rippleTexture.Get(), nullptr, rippleView.GetAddressOf()))) {
+                rippleView.Reset();
+                usesWaterRipple = false;
+                return false;
+            }
+            rippleWidth = width;
+            rippleHeight = height;
+            rippleVersion = 0;
         }
-        ctx.UpdateSubresource(rippleBuffer.Get(), 0, nullptr, &frame, 0, 0);
+        if (field && frame->rippleRevision != rippleVersion) {
+            ctx.UpdateSubresource(rippleTexture.Get(), 0, nullptr, field->data(), width * 8, 0);
+            rippleVersion = frame->rippleRevision;
+        }
+        const std::array<uint8_t, RippleBytes> zero{};
+        const auto& bytes = frame ? frame->bindings[LINKSPAN_OOT_GRAPH_CB_WATER_RIPPLE] : nullptr;
+        ctx.UpdateSubresource(rippleBuffer.Get(), 0, nullptr, bytes ? bytes->data() : zero.data(), 0, 0);
         return true;
     }
 
@@ -1148,7 +1209,7 @@ struct WorldPass {
         irisFogRamp = snapshot.irisFogRamp;
         if (snapshot.irisSky != irisSky)
             // Diagnóstico da luz do céu automática: uma linha por mudança dos fatos da cena (não por quadro).
-            SPDLOG_INFO("Policroma céu: abertura={:.2f} indoors={:.0f} skyboxDisabled={:.0f} skyboxId={:.0f}",
+            SPDLOG_INFO("Shader pack céu: abertura={:.2f} indoors={:.0f} skyboxDisabled={:.0f} skyboxId={:.0f}",
                         snapshot.irisSky[0], snapshot.irisSky[1], snapshot.irisSky[2], snapshot.irisSky[3]);
         irisSky = snapshot.irisSky;
     }
@@ -1211,8 +1272,8 @@ struct WorldPass {
         fogLayerPrepared = true;
     }
 
-    Fast::KokiriLabPbrMaterialViews ResolveMaterial(ID3D11DeviceContext& ctx,
-                                                   Fast::KokiriLabPbrMaterialViews material,
+    Fast::SurfaceMaterialViews ResolveMaterial(ID3D11DeviceContext& ctx,
+                                                   Fast::SurfaceMaterialViews material,
                                                    ID3D11DepthStencilView* attachment,
                                                    const D3D11_TEXTURE2D_DESC& desc) {
         if (!material.normal || !material.specular || desc.SampleDesc.Count == 1)
@@ -1310,6 +1371,7 @@ struct WorldPass {
         ComPtr<ID3D11Buffer> oldPointShadowBuffer;
         ComPtr<ID3D11Buffer> oldWeatherBuffer;
         ComPtr<ID3D11Buffer> oldDecalsBuffer;
+        std::array<ComPtr<ID3D11Buffer>, BindingSlots> oldExtraBuffers;
         ComPtr<ID3D11RasterizerState> oldRaster;
         ComPtr<ID3D11BlendState> oldBlend;
         D3D11_PRIMITIVE_TOPOLOGY oldTopology{};
@@ -1349,17 +1411,30 @@ struct WorldPass {
             ctx.PSSetConstantBuffers(4, 1, pointShadowBuffer.GetAddressOf());
         }
         if (weatherBuffer) {
-            // Pack de 2 vetores lê só o molhado; o de 4 lê também o campo de vento (R054).
-            const WeatherConstants weather{ WetSurface::Read(), WindField::Read() };
+            // b6: binding de 64 B do mod de clima (umidade + vento); o shader pode ler só o prefixo de 2 vetores.
+            const std::array<uint8_t, WeatherBytes> zero{};
+            const auto& bytes = frame ? frame->bindings[LINKSPAN_OOT_GRAPH_CB_WEATHER] : nullptr;
             ctx.PSGetConstantBuffers(6, 1, oldWeatherBuffer.GetAddressOf());
-            ctx.UpdateSubresource(weatherBuffer.Get(), 0, nullptr, &weather, 0, 0);
+            ctx.UpdateSubresource(weatherBuffer.Get(), 0, nullptr, bytes ? bytes->data() : zero.data(), 0, 0);
             ctx.PSSetConstantBuffers(6, 1, weatherBuffer.GetAddressOf());
         }
         if (decalsBuffer) {
-            const auto decals = ImpactDecals::Read();
+            const std::array<uint8_t, DecalsBytes> zero{};
+            const auto& bytes = frame ? frame->bindings[LINKSPAN_OOT_GRAPH_CB_DECALS] : nullptr;
             ctx.PSGetConstantBuffers(7, 1, oldDecalsBuffer.GetAddressOf());
-            ctx.UpdateSubresource(decalsBuffer.Get(), 0, nullptr, &decals, 0, 0);
+            ctx.UpdateSubresource(decalsBuffer.Get(), 0, nullptr, bytes ? bytes->data() : zero.data(), 0, 0);
             ctx.PSSetConstantBuffers(7, 1, decalsBuffer.GetAddressOf());
+        }
+        // b11..b13: bindings livres do grafo; zerados sem snapshot.
+        for (UINT slot = LINKSPAN_OOT_GRAPH_CB_FIRST_FREE; slot <= LINKSPAN_OOT_GRAPH_CB_LAST; ++slot) {
+            auto& buffer = extraBuffers[slot];
+            if (!buffer)
+                continue;
+            const auto& bytes = frame ? frame->bindings[slot] : nullptr;
+            const std::vector<uint8_t> zero(slotBindings[slot].bytes, 0);
+            ctx.PSGetConstantBuffers(slot, 1, oldExtraBuffers[slot].GetAddressOf());
+            ctx.UpdateSubresource(buffer.Get(), 0, nullptr, bytes ? bytes->data() : zero.data(), 0, 0);
+            ctx.PSSetConstantBuffers(slot, 1, buffer.GetAddressOf());
         }
         ComPtr<ID3D11Buffer> oldRippleBuffer;
         ComPtr<ID3D11ShaderResourceView> oldRippleView;
@@ -1406,9 +1481,9 @@ struct WorldPass {
         if (fogLayerPrepared && resolvedDepth.view)
             depthInput = resolvedDepth.view.Get();
 
-        Fast::KokiriLabPbrMaterialViews material{};
+        Fast::SurfaceMaterialViews material{};
         if (usesMaterial) {
-            material = ResolveMaterial(ctx, Fast::ReadKokiriLabPbrMaterialBuffer(ctx, target.Get(), depth.Get()),
+            material = ResolveMaterial(ctx, Fast::ReadSurfaceMaterialBuffer(ctx, target.Get(), depth.Get()),
                                        depth.Get(), desc);
         }
         ComPtr<ID3D11Buffer> oldTemporalBuffer;
@@ -1546,6 +1621,10 @@ struct WorldPass {
                                            .view.Get();
                 } else if (source > 0)
                     inputs[slot] = Output(ShaderPacks::InputPass(source), ShaderPacks::InputOutput(source)).view.Get();
+                else if (source == UnboundInput && slot == 4 && ripple)
+                    inputs[slot] = rippleView.Get();
+                else if (source == UnboundInput && slot >= 5 && slot <= 7 && usesTemporal)
+                    inputs[slot] = temporalBound[slot - 5];
                 // ZeroInput fica nulo: o SRV vazio lê (0, 0, 0, 0).
             }
             ctx.OMSetRenderTargets(outputCount, outputs.data(), nullptr);
@@ -1595,7 +1674,7 @@ struct WorldPass {
         // pintada na geometria), então o host multiplica a imagem final por um ganho. Suavizado pela
         // mesma abertura do b10 (Market e céu visível contam como abertos). Serviço genérico: o host não escolhe o
         // visual, então o padrão é 1,0 (neutro). O pack que quiser escurecer declara o ganho na CVar
-        // gShaderPack.IndoorSceneScale (o Complementary/Policroma usava 0,75: −24% medido em 22/11).
+        // gShaderPack.IndoorSceneScale (packs de referência usavam 0,75: −24% medido em 22/11).
         if (irisBuffer && sceneGainShader && sceneGainBlend && smoothedSkyOpenness >= 0.0f &&
             smoothedSkyOpenness < 1.0f && providerParameters[3].load(std::memory_order_relaxed) < 0.0f) {
             const float requested =
@@ -1682,6 +1761,9 @@ struct WorldPass {
             ctx.PSSetConstantBuffers(6, 1, oldWeatherBuffer.GetAddressOf());
         if (decalsBuffer)
             ctx.PSSetConstantBuffers(7, 1, oldDecalsBuffer.GetAddressOf());
+        for (UINT slot = LINKSPAN_OOT_GRAPH_CB_FIRST_FREE; slot <= LINKSPAN_OOT_GRAPH_CB_LAST; ++slot)
+            if (extraBuffers[slot])
+                ctx.PSSetConstantBuffers(slot, 1, oldExtraBuffers[slot].GetAddressOf());
         if (ripple) {
             ctx.PSSetConstantBuffers(5, 1, oldRippleBuffer.GetAddressOf());
             ctx.PSSetShaderResources(4, 1, oldRippleView.GetAddressOf());
@@ -1712,12 +1794,12 @@ struct WorldPass {
 std::atomic<std::shared_ptr<WorldPass>> activePass;
 
 bool MatchWorldMaterial(uint16_t scene, std::string_view texture) {
-    const auto pass = activePass.load();
-    if (!pass || !pass->transmissionMaterials)
+    const auto materials = frameTransmission.load();
+    if (!activePass.load() || !materials)
         return false;
-    return std::any_of(
-        pass->transmissionMaterials->begin(), pass->transmissionMaterials->end(),
-        [scene, texture](const auto& material) { return material.scene == scene && material.texture == texture; });
+    return std::any_of(materials->begin(), materials->end(), [scene, texture](const auto& material) {
+        return material.scene == scene && material.texture == texture;
+    });
 }
 
 bool ReadWaterFrame(Fast::Interpreter& interpreter, uint32_t ticket, Fast::WaterDisplace::Frame& frame) {
@@ -1747,6 +1829,12 @@ void DrawWorld(Fast::Interpreter& interpreter, uint32_t ticket, Fast::WorldPostP
     WorldSnapshot snapshot{};
     if (!ReadWorldSnapshot(interpreter, ticket, snapshot) || snapshot.pass.lock() != pass)
         return;
+    // Os dados de mods do quadro (bindings, campo t4, transmissão) valem só dentro desta chamada.
+    struct FrameScope {
+        WorldPass& pass;
+        ~FrameScope() { pass.frame = nullptr; }
+    } frameScope{ *pass };
+    pass->frame = &snapshot;
     const bool sameFrame = pass->frameInterpreter == &interpreter &&
                            pass->frameReplay == Fast::WorldPostProcessReplay();
     if (phase == Fast::WorldPostProcessPhase::Compose) {
@@ -2034,6 +2122,19 @@ bool CheckIrisBuffer(ID3D11ShaderReflectionConstantBuffer& buffer) {
     return true;
 }
 
+// Features do executor DX11 (linkspan.oot.world_graph). Shader Model 5 depende do nível do device.
+constexpr uint32_t WorldPassBaseFeatures =
+    LINKSPAN_OOT_GRAPH_FEATURE_IRIS_CONSTANTS | LINKSPAN_OOT_GRAPH_FEATURE_PACK_TEXTURES |
+    LINKSPAN_OOT_GRAPH_FEATURE_PROVIDER_PARAMETERS | LINKSPAN_OOT_GRAPH_FEATURE_FOG_RAMP |
+    LINKSPAN_OOT_GRAPH_FEATURE_SKY_EXPOSURE | LINKSPAN_OOT_GRAPH_FEATURE_TRANSMISSION |
+    LINKSPAN_OOT_GRAPH_FEATURE_TEMPORAL | LINKSPAN_OOT_GRAPH_FEATURE_SUN_CASCADES |
+    LINKSPAN_OOT_GRAPH_FEATURE_POINT_SHADOW;
+
+uint32_t WorldPassFeatures(const Fast::GfxRenderingAPIDX11& dx11) {
+    return WorldPassBaseFeatures |
+           (dx11.mFeatureLevel >= D3D_FEATURE_LEVEL_11_0 ? LINKSPAN_OOT_GRAPH_FEATURE_SHADER_MODEL_5 : 0u);
+}
+
 class PackIncludes final : public ID3DInclude {
   public:
     explicit PackIncludes(const ShaderPacks::PassSource& pass) : pass(pass) {
@@ -2147,12 +2248,13 @@ std::string_view ShaderCompilerVersion(HMODULE compiler) {
 
 ShaderCacheKey MakeShaderCacheKey(std::string_view compilerVersion, std::string_view source, const char* file,
                                   const D3D_SHADER_MACRO* macros, const ShaderPacks::IncludeFiles* includes,
-                                  const char* target, UINT flags) {
+                                  const char* entry, const char* target, UINT flags) {
     ShaderCacheKey key;
     key.Add("d3dcompiler_47/main/cache-2");
     key.Add(compilerVersion);
     key.Add(source);
     key.Add(file ? file : "");
+    key.Add(entry);
     for (auto* macro = macros; macro && macro->Name; ++macro) {
         key.Add("macro");
         key.Add(macro->Name);
@@ -2236,15 +2338,15 @@ void PruneShaderCache(const std::filesystem::path& directory) {
 HRESULT CompileCached(CompileFunction compile, CreateBlobFunction createBlob, const std::filesystem::path& directory,
                       std::string_view compilerVersion, std::string_view source, const char* file,
                       const D3D_SHADER_MACRO* macros, const ShaderPacks::IncludeFiles* includes, ID3DInclude* include,
-                      const char* target, UINT flags, ID3DBlob** code, ID3DBlob** diagnostic, bool& cached) {
+                      const char* entry, const char* target, UINT flags, ID3DBlob** code, ID3DBlob** diagnostic, bool& cached) {
     cached = false;
     const auto runCompiler = [&] {
-        return compile(source.data(), source.size(), file, macros, include, "main", target, flags, 0, code, diagnostic);
+        return compile(source.data(), source.size(), file, macros, include, entry, target, flags, 0, code, diagnostic);
     };
     if (!createBlob || directory.empty())
         return runCompiler();
 
-    const auto key = MakeShaderCacheKey(compilerVersion, source, file, macros, includes, target, flags);
+    const auto key = MakeShaderCacheKey(compilerVersion, source, file, macros, includes, entry, target, flags);
     const auto path = directory / (key.Hex() + ".cso");
     {
         const std::lock_guard lock(shaderCacheMutex);
@@ -2279,10 +2381,12 @@ HRESULT WINAPI CachedHostCompile(LPCVOID data, SIZE_T size, LPCSTR name, const D
     bool cached = false;
     return CompileCached(cache.compile, cache.createBlob, cache.directory, cache.compilerVersion,
                          std::string_view(static_cast<const char*>(data), size), name, macros, nullptr, nullptr,
-                         target, flags, code, diagnostic, cached);
+                         entry, target, flags, code, diagnostic, cached);
 }
 
 bool reflectedWaterRipple = false;
+// Maior prefixo do LinkSpanIris declarado no grafo: 11 vetores pedem FOG_RAMP, 12 PROVIDER_PARAMETERS, 13 SKY_EXPOSURE.
+UINT reflectedIrisVectors = 0;
 
 bool CheckPassInterface(decltype(&D3DReflect) reflect, ID3DBlob& bytecode, const ShaderPacks::PassSource& pass,
                         bool& usesCamera, bool& usesScene, bool& usesSunConstants, bool& usesTransmission,
@@ -2346,8 +2450,9 @@ bool CheckPassInterface(decltype(&D3DReflect) reflect, ID3DBlob& bytecode, const
         }
         if (binding.Type == D3D_SIT_CBUFFER && binding.BindPoint == 3 &&
             std::string_view(binding.Name) == "LinkSpanTransmission") {
+            // Materiais de transmissão vêm do registro (linkspan.oot.materials); sem material, b3 vai zerado.
             auto* buffer = shader->GetConstantBufferByName(binding.Name);
-            if (!pass.transmissionMaterials || !CheckVectorArrayBuffer(*buffer, sizeof(TransmissionConstants) / 16))
+            if (!CheckVectorArrayBuffer(*buffer, sizeof(TransmissionConstants) / 16))
                 return false;
             usesTransmission = true;
             continue;
@@ -2371,7 +2476,7 @@ bool CheckPassInterface(decltype(&D3DReflect) reflect, ID3DBlob& bytecode, const
         if (binding.Type == D3D_SIT_CBUFFER && binding.BindPoint == 5 &&
             std::string_view(binding.Name) == "LinkSpanWaterRipple") {
             if (!CheckVectorArrayBuffer(*shader->GetConstantBufferByName(binding.Name),
-                                        sizeof(WaterRipple::Frame) / 16))
+                                        LINKSPAN_OOT_GRAPH_CB_WATER_RIPPLE_VECTORS))
                 return false;
             reflectedWaterRipple = true;
             continue;
@@ -2385,8 +2490,8 @@ bool CheckPassInterface(decltype(&D3DReflect) reflect, ID3DBlob& bytecode, const
         if (binding.Type == D3D_SIT_CBUFFER && binding.BindPoint == 6 &&
             std::string_view(binding.Name) == "LinkSpanWeather") {
             auto& weather = *shader->GetConstantBufferByName(binding.Name);
-            if (!CheckVectorArrayBuffer(weather, sizeof(WetSurface::Frame) / 16) &&
-                !CheckVectorArrayBuffer(weather, sizeof(WeatherConstants) / 16))
+            if (!CheckVectorArrayBuffer(weather, LINKSPAN_OOT_GRAPH_CB_WEATHER_WET_VECTORS) &&
+                !CheckVectorArrayBuffer(weather, LINKSPAN_OOT_GRAPH_CB_WEATHER_VECTORS))
                 return false;
             usesWeather = true;
             continue;
@@ -2394,15 +2499,19 @@ bool CheckPassInterface(decltype(&D3DReflect) reflect, ID3DBlob& bytecode, const
         if (binding.Type == D3D_SIT_CBUFFER && binding.BindPoint == 7 &&
             std::string_view(binding.Name) == "LinkSpanDecals") {
             if (!CheckVectorArrayBuffer(*shader->GetConstantBufferByName(binding.Name),
-                                        sizeof(ImpactDecals::Frame) / 16))
+                                        LINKSPAN_OOT_GRAPH_CB_DECALS_VECTORS))
                 return false;
             usesDecals = true;
             continue;
         }
         if (binding.Type == D3D_SIT_CBUFFER && binding.BindPoint == 10 &&
             std::string_view(binding.Name) == "LinkSpanIris") {
-            if (!CheckIrisBuffer(*shader->GetConstantBufferByName(binding.Name)))
+            auto* iris = shader->GetConstantBufferByName(binding.Name);
+            if (!CheckIrisBuffer(*iris))
                 return false;
+            D3D11_SHADER_BUFFER_DESC irisDesc{};
+            if (SUCCEEDED(iris->GetDesc(&irisDesc)))
+                reflectedIrisVectors = std::max<UINT>(reflectedIrisVectors, irisDesc.Size / 16);
             usesIris = true;
             usesCamera = true;
             continue;
@@ -2412,6 +2521,16 @@ bool CheckPassInterface(decltype(&D3DReflect) reflect, ID3DBlob& bytecode, const
             if (!CheckVectorArrayBuffer(*shader->GetConstantBufferByName(binding.Name), 10)) return false;
             usesTemporal = true;
             usesCamera = usesScene = true;
+            continue;
+        }
+        // b11..b13: só com binding do grafo no mesmo slot e exatamente o tamanho dele.
+        if (binding.Type == D3D_SIT_CBUFFER && binding.BindPoint >= LINKSPAN_OOT_GRAPH_CB_FIRST_FREE &&
+            binding.BindPoint <= LINKSPAN_OOT_GRAPH_CB_LAST) {
+            const auto bound = std::find_if(pass.bindings.begin(), pass.bindings.end(),
+                                            [&binding](const auto& item) { return item.slot == binding.BindPoint; });
+            if (bound == pass.bindings.end() ||
+                !CheckVectorArrayBuffer(*shader->GetConstantBufferByName(binding.Name), bound->bytes / 16))
+                return false;
             continue;
         }
         // t5..t7 são as texturas temporais só quando têm o nome delas; com 16 entradas (V3) os mesmos slots
@@ -2508,6 +2627,9 @@ bool CheckVertexInterface(decltype(&D3DReflect) reflect, ID3DBlob& vertexCode, I
                 continue;
             }
             if (binding.BindPoint == 10 && name == "LinkSpanIris" && CheckIrisBuffer(*buffer)) {
+                D3D11_SHADER_BUFFER_DESC irisDesc{};
+                if (SUCCEEDED(buffer->GetDesc(&irisDesc)))
+                    reflectedIrisVectors = std::max<UINT>(reflectedIrisVectors, irisDesc.Size / 16);
                 usesIris = usesCamera = true;
                 continue;
             }
@@ -2597,6 +2719,7 @@ bool ActivateWorldPass(std::span<const PassSource> sources, std::string_view nam
                                               { nullptr, nullptr } };
     constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL2;
     reflectedWaterRipple = false;
+    reflectedIrisVectors = 0;
     struct ShaderBuild {
         ComPtr<ID3DBlob> code, diagnostic;
         HRESULT status = E_FAIL;
@@ -2621,10 +2744,10 @@ bool ActivateWorldPass(std::span<const PassSource> sources, std::string_view nam
         return std::chrono::duration<double, std::milli>(end - start).count();
     };
     const auto compileShader = [&](ShaderBuild& out, std::string_view source, const char* file,
-                                   const IncludeFiles* files, ID3DInclude* includes, const char* profile) {
+                                   const IncludeFiles* files, ID3DInclude* includes, const char* entry, const char* profile) {
         const auto start = Clock::now();
         out.status = CompileCached(rawCompile, createBlob, cacheDirectory, compilerVersion, source, file, capabilities,
-                                   files, includes, profile, flags, out.code.GetAddressOf(),
+                                   files, includes, entry, profile, flags, out.code.GetAddressOf(),
                                    out.diagnostic.GetAddressOf(), out.cached);
         out.milliseconds = elapsedMs(start, Clock::now());
     };
@@ -2639,10 +2762,10 @@ bool ActivateWorldPass(std::span<const PassSource> sources, std::string_view nam
             try {
                 PackIncludes includes(pass);
                 compileShader(result.pixel, pass.source, pass.file.c_str(), pass.includes.get(), &includes,
-                              pixelProfile);
+                              pass.entryPoint.c_str(), pixelProfile);
                 if (!pass.vertexSource.empty())
                     compileShader(result.vertex, pass.vertexSource, pass.vertexFile.c_str(), nullptr, nullptr,
-                                  vertexProfile);
+                                  pass.entryPoint.c_str(), vertexProfile);
             } catch (...) {
                 result.exception = std::current_exception();
             }
@@ -2994,6 +3117,37 @@ bool ActivateWorldPass(std::span<const PassSource> sources, std::string_view nam
         error = "O pack deve escolher um mapa de sombras para o buffer LinkSpanSunShadow.";
         return false;
     }
+    // M2 da revisão: o grafo só ativa se o executor oferece cada feature que os shaders declaram.
+    {
+        uint32_t required = 0;
+        if (shaderModel5)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_SHADER_MODEL_5;
+        if (sources.front().textures && !sources.front().textures->empty())
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_PACK_TEXTURES;
+        if (usesIris)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_IRIS_CONSTANTS;
+        if (reflectedIrisVectors >= 11)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_FOG_RAMP;
+        if (reflectedIrisVectors >= 12)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_PROVIDER_PARAMETERS;
+        if (reflectedIrisVectors >= 13)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_SKY_EXPOSURE;
+        if (usesTransmission)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_TRANSMISSION;
+        if (next->usesTemporal)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_TEMPORAL;
+        if (next->sunCascadeCapacity > 1)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_SUN_CASCADES;
+        if (next->pointLightCapacity)
+            required |= LINKSPAN_OOT_GRAPH_FEATURE_POINT_SHADOW;
+        const uint32_t missing = required & ~WorldPassFeatures(*dx11);
+        if (missing) {
+            char text[96];
+            std::snprintf(text, sizeof(text), "O grafo pede features que este host não oferece (0x%x).", missing);
+            error = text;
+            return false;
+        }
+    }
     const auto fixedReady = std::chrono::steady_clock::now();
     if (usesGeometryShadow) {
         // Settings → Graphics → Shadow Map Resolution. Se a GPU recusar o tamanho pedido, cai no padrão de 1024.
@@ -3033,13 +3187,9 @@ bool ActivateWorldPass(std::span<const PassSource> sources, std::string_view nam
             error = "Falha ao criar os dados de transmissão no DirectX 11.";
             return false;
         }
-        next->transmissionMaterials = sources.front().transmissionMaterials;
     }
     if (next->pointLightCapacity) {
-        if (!next->transmissionMaterials || next->transmissionMaterials->empty()) {
-            error = "LinkSpanPointShadow exige materiais de transmissão.";
-            return false;
-        }
+        // Os materiais que ancoram a sombra pontual vêm do registro por cena; sem eles a sombra fica vazia.
         D3D11_BUFFER_DESC desc{};
         desc.ByteWidth = static_cast<UINT>(sizeof(PointShadowConstants) * next->pointLightCapacity);
         desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
@@ -3053,7 +3203,7 @@ bool ActivateWorldPass(std::span<const PassSource> sources, std::string_view nam
     }
     if (usesWeather) {
         D3D11_BUFFER_DESC desc{};
-        desc.ByteWidth = sizeof(WeatherConstants);
+        desc.ByteWidth = WeatherBytes;
         desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         if (FAILED(next->device->CreateBuffer(&desc, nullptr, next->weatherBuffer.GetAddressOf()))) {
             error = "Falha ao criar LinkSpanWeather no DirectX 11.";
@@ -3062,12 +3212,48 @@ bool ActivateWorldPass(std::span<const PassSource> sources, std::string_view nam
     }
     if (usesDecals) {
         D3D11_BUFFER_DESC desc{};
-        desc.ByteWidth = sizeof(ImpactDecals::Frame);
+        desc.ByteWidth = DecalsBytes;
         desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-        const ImpactDecals::Frame empty{};
-        const D3D11_SUBRESOURCE_DATA initial{ &empty, 0, 0 };
+        const std::array<uint8_t, DecalsBytes> empty{};
+        const D3D11_SUBRESOURCE_DATA initial{ empty.data(), 0, 0 };
         if (FAILED(next->device->CreateBuffer(&desc, &initial, next->decalsBuffer.GetAddressOf()))) {
             error = "Falha ao criar LinkSpanDecals no DirectX 11.";
+            return false;
+        }
+    }
+    // Bindings de snapshots: um por slot no grafo inteiro; dois passes com snapshots diferentes no mesmo slot são
+    // recusados. Os slots livres ganham buffer próprio do tamanho do binding.
+    for (const auto& pass : sources) {
+        for (const auto& binding : pass.bindings) {
+            if (binding.slot >= BindingSlots) {
+                error = "Binding fora dos slots do contrato.";
+                return false;
+            }
+            auto& slot = next->slotBindings[binding.slot];
+            if (!slot.snapshot.empty() &&
+                (slot.snapshot != binding.snapshot || slot.schema != binding.schema || slot.bytes != binding.bytes)) {
+                error = "Dois passes ligam snapshots diferentes no slot b" + std::to_string(binding.slot) + ".";
+                return false;
+            }
+            slot = binding;
+        }
+        if (!pass.rippleSnapshot.empty()) {
+            if (!next->rippleSnapshot.empty() && next->rippleSnapshot != pass.rippleSnapshot) {
+                error = "Dois passes ligam snapshots diferentes em t4.";
+                return false;
+            }
+            next->rippleSnapshot = pass.rippleSnapshot;
+        }
+    }
+    for (UINT slot = LINKSPAN_OOT_GRAPH_CB_FIRST_FREE; slot <= LINKSPAN_OOT_GRAPH_CB_LAST; ++slot) {
+        const auto& binding = next->slotBindings[slot];
+        if (binding.snapshot.empty())
+            continue;
+        D3D11_BUFFER_DESC desc{};
+        desc.ByteWidth = binding.bytes;
+        desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        if (FAILED(next->device->CreateBuffer(&desc, nullptr, next->extraBuffers[slot].GetAddressOf()))) {
+            error = "Falha ao criar o buffer do binding b" + std::to_string(slot) + ".";
             return false;
         }
     }
@@ -3075,8 +3261,6 @@ bool ActivateWorldPass(std::span<const PassSource> sources, std::string_view nam
     Fast::SetWorldPostProcess(DrawWorld);
     Fast::SetWorldWaterReader(ReadWaterFrame);
     next->usesWaterRipple = reflectedWaterRipple;
-    WaterRipple::SetWanted(reflectedWaterRipple);
-    ImpactDecals::SetWanted(usesDecals);
     const auto done = Clock::now();
     next->activationStart = activationStart;
     next->activatedAt = done;
@@ -3119,8 +3303,8 @@ void RecordPresentedWorldFrame() {
 void DisableWorldPass() {
 #ifdef _WIN32
     activePass.store(nullptr);
-    WaterRipple::SetWanted(false);
-    ImpactDecals::SetWanted(false);
+    frameTransmission.store(nullptr);
+    SetProviderParameters(nullptr, 0);
 #endif
 }
 
@@ -3136,8 +3320,8 @@ uint32_t QueueWorldPass(GraphicsContext* gfxCtx, Fast::WorldPostProcessPhase pha
         pass->cameraBuffer.Get() != nullptr || (pass->geometryShadow && pass->sunCascadeCapacity > 1);
     const auto ticket = QueueWorldSnapshot(gfxCtx, pass, camera, pass->sceneBuffer.Get() != nullptr,
                                           pass->usesSunShadow, pass->geometryShadow != nullptr, pass->lightsFog,
-                                          pass->pointShadow ? pass->transmissionMaterials.get() : nullptr,
-                                          pass->pointLightCapacity);
+                                          pass->pointShadow != nullptr, pass->pointLightCapacity, &pass->slotBindings,
+                                          &pass->rippleSnapshot);
     if (!ticket)
         return 0;
     auto* command = gfxCtx->overlay.p++;
@@ -3226,7 +3410,7 @@ extern "C" void ShaderPacks_CaptureWaterSurface(struct GraphicsContext* gfxCtx, 
         const int scene = cvars->GetInteger("gDeveloperTools.WaterDisplaceScene", -1);
         if (!cvars->GetInteger("gDeveloperTools.WaterDisplace", 0) || (scene >= 0 && scene != gPlayState->sceneNum))
             return;
-        ticket = QueueWorldSnapshot(gfxCtx, pass, false, true, false, false, false, nullptr, 0);
+        ticket = QueueWorldSnapshot(gfxCtx, pass, false, true, false, false, false, false, 0);
         if (!ticket)
             return;
         scopeOpen = true;
@@ -3248,9 +3432,7 @@ extern "C" void ShaderPacks_CaptureWorldGeometry(struct GraphicsContext* gfxCtx,
     if (!pass || !play)
         return;
     const auto scene = play->sceneNum;
-    const bool materialScene = pass->transmissionMaterials &&
-                               std::any_of(pass->transmissionMaterials->begin(), pass->transmissionMaterials->end(),
-                                           [scene](const auto& material) { return material.scene == scene; });
+    const bool materialScene = !ShipLuaHost::OotTransmissionMaterialsForScene(scene).empty();
     const bool captureSolar = pass->geometryShadow && UsesSolarGeometry(*play, pass->lightsFog);
     if ((pass->pointShadow && materialScene) || captureSolar) {
         auto* command = gfxCtx->polyOpa.p++;
@@ -3303,3 +3485,127 @@ extern "C" int32_t ShaderPacks_ReplacesVanillaShadows(void) {
     return 0;
 #endif
 }
+
+#ifdef _WIN32
+// HOST-SLIM-002 A2: executor de linkspan.oot.world_graph. O núcleo puro (soh/native/OotNativeGraphics.cpp) valida e
+// copia o grafo do mod; aqui ele vira PassSource e passa pela mesma ativação transacional de antes.
+namespace {
+
+int GraphInputCode(const ShipLuaHost::OotGraphInput& input, const ShipLuaHost::OotWorldGraph& graph) {
+    using namespace ShaderPacks;
+    switch (input.kind) {
+        case LINKSPAN_OOT_GRAPH_INPUT_SCENE_COLOR:
+            return SceneColorInput;
+        case LINKSPAN_OOT_GRAPH_INPUT_SCENE_DEPTH:
+            return SceneDepthInput;
+        case LINKSPAN_OOT_GRAPH_INPUT_SCENE_SHADOW:
+            if (input.name == LINKSPAN_OOT_GRAPH_SHADOW_SUN)
+                return SceneSunShadowInput;
+            if (input.name == LINKSPAN_OOT_GRAPH_SHADOW_GEOMETRY)
+                return SceneGeometryShadowInput;
+            if (input.name == LINKSPAN_OOT_GRAPH_SHADOW_FOG)
+                return SceneFogShadowInput;
+            return ScenePointShadowInput;
+        case LINKSPAN_OOT_GRAPH_INPUT_SCENE_MATERIAL_NORMAL:
+            return SceneMaterialNormalInput;
+        case LINKSPAN_OOT_GRAPH_INPUT_SCENE_MATERIAL_SPECULAR:
+            return SceneMaterialSpecularInput;
+        case LINKSPAN_OOT_GRAPH_INPUT_PREVIOUS_PASS:
+            return PassOutputInput(input.passIndex, input.outputIndex);
+        case LINKSPAN_OOT_GRAPH_INPUT_HISTORY:
+            return HistoryInput(input.passIndex + input.outputIndex * PassOutputStride);
+        case LINKSPAN_OOT_GRAPH_INPUT_TEXTURE:
+            for (size_t i = 0; i < graph.textures.size(); ++i)
+                if (graph.textures[i].name == input.name)
+                    return PackTextureInputBase - static_cast<int>(i);
+            return UnboundInput;
+        case LINKSPAN_OOT_GRAPH_INPUT_ZERO:
+            return ZeroInput;
+        case LINKSPAN_OOT_GRAPH_INPUT_ONE:
+            return OneInput;
+        case LINKSPAN_OOT_GRAPH_INPUT_NOISE:
+            return SceneNoiseInput;
+        default:
+            return UnboundInput;
+    }
+}
+
+bool ActivateGraph(const ShipLuaHost::OotWorldGraph& graph, std::string& error) {
+    using namespace ShaderPacks;
+    auto includes = std::make_shared<IncludeFiles>(graph.sources.begin(), graph.sources.end());
+    std::shared_ptr<const PackTextures> textures;
+    if (!graph.textures.empty()) {
+        auto list = std::make_shared<PackTextures>();
+        for (const auto& texture : graph.textures)
+            list->push_back({ texture.name, texture.name, texture.bytes, texture.flipY });
+        textures = std::move(list);
+    }
+    std::vector<PassSource> sources;
+    for (const auto& pass : graph.passes) {
+        PassSource source;
+        source.file = pass.fragmentSource;
+        source.source = graph.sources.at(pass.fragmentSource);
+        source.entryPoint = pass.entryPoint;
+        source.divisor = pass.divisor;
+        source.width = pass.width;
+        source.height = pass.height;
+        source.persistent = pass.persistent;
+        source.fogOver = pass.fogAfter;
+        source.outputs = pass.outputCount;
+        source.shaderModel = pass.shaderModel;
+        source.includes = includes;
+        source.textures = textures;
+        if (!pass.vertexSource.empty()) {
+            source.vertexFile = pass.vertexSource;
+            source.vertexSource = graph.sources.at(pass.vertexSource);
+        }
+        for (size_t i = 0; i < pass.inputs.size() && i < MaxPassInputs; ++i) {
+            const auto& input = pass.inputs[i];
+            if (input.kind == LINKSPAN_OOT_GRAPH_INPUT_SNAPSHOT) {
+                // O snapshot só alimenta t4 (LinkSpanWaterRippleField); a entrada fica livre para o nome reservado.
+                if (i != LINKSPAN_OOT_GRAPH_T_WATER_RIPPLE_FIELD) {
+                    error = "Entrada snapshot só é aceita em t4 neste executor: " + pass.name;
+                    return false;
+                }
+                source.rippleSnapshot = input.name;
+                continue;
+            }
+            source.inputs[i] = GraphInputCode(input, graph);
+        }
+        for (const auto& binding : pass.bindings)
+            source.bindings.push_back({ binding.snapshot, binding.schemaVersion, binding.slot, binding.byteCount });
+        sources.push_back(std::move(source));
+    }
+    return ActivateWorldPass(sources, graph.owner + "/" + graph.name, error);
+}
+
+void DeactivateGraph() {
+    ShaderPacks::DisableWorldPass();
+}
+
+void GraphParameters(const float* values, uint32_t count) {
+    ShaderPacks::SetProviderParameters(values, count);
+}
+
+const ShipLuaHost::OotWorldGraphExecutor worldGraphExecutor{
+    ActivateGraph,
+    DeactivateGraph,
+    GraphParameters,
+    1u << LINKSPAN_OOT_GRAPH_SHADER_HLSL,
+    WorldPassBaseFeatures | LINKSPAN_OOT_GRAPH_FEATURE_SHADER_MODEL_5,
+    static_cast<uint32_t>(ShaderPacks::MaxPasses),
+    static_cast<uint32_t>(ShaderPacks::MaxPassInputs),
+    static_cast<uint32_t>(ShaderPacks::MaxPassOutputs),
+    static_cast<uint32_t>(ShaderPacks::MaxPackTextures),
+    LINKSPAN_OOT_GRAPH_MAX_BINDINGS,
+};
+
+// Instalado na inicialização estática; a tabela do serviço é atualizada por SetOotWorldGraphExecutor (M1).
+struct InstallWorldGraphExecutor {
+    InstallWorldGraphExecutor() {
+        ShipLuaHost::SetOotWorldGraphExecutor(&worldGraphExecutor);
+    }
+} installWorldGraphExecutor;
+
+} // namespace
+#endif

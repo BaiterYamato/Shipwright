@@ -3,7 +3,10 @@
 #include "OotNativeItems.h"
 
 #include <cstdarg>
+#include <mutex>
 #include <spdlog/spdlog.h>
+#include <string>
+#include <vector>
 
 #include "OotNativeSave.h"
 #include "OotNativeView.h"
@@ -36,6 +39,22 @@ constexpr size_t kOtrPrefixLength = 7; // "__OTR__"
 constexpr uint16_t kGetItemModIndex = 0x4C53;
 // Texto da caixa de get-item, montado pelo OnOpenText; fora das tabelas vanilla (até 0x70FF).
 constexpr uint16_t kGetItemTextId = 0x7F00;
+
+// SDK v1 D42: o get-item sem ator só vale no próximo update do Player. Se ele não pega naquele frame (title card da
+// cena, ação sem o handler de get-item), o Player_UpdateCommon zera interactRangeActor e o item se perde. O host
+// rearma o pedido no fim de cada update do Player até a caixa de texto abrir, como a fila do randomizer.
+constexpr int kGiveRetryFrames = 400; // ~20 s a 20 fps
+struct PendingGive {
+    std::mutex mutex;
+    std::vector<std::string> names; // give_item do console, de qualquer thread (o Sail roda na thread de rede)
+    uint8_t item = 0;               // só na thread do jogo
+    int framesLeft = 0;
+};
+
+PendingGive& Pending() {
+    static PendingGive pending;
+    return pending;
+}
 
 void ClearEquips(ItemEquips& equips, uint8_t item, bool registeredOnly) {
     for (size_t button = 1; button < ARRAY_COUNT(equips.buttonItems); ++button) {
@@ -211,8 +230,64 @@ ShipNativeStatus ItemsGiveItem(uint8_t item) {
         gPlayState->csCtx.state != CS_STATE_IDLE) {
         return SHIP_NATIVE_LIMIT;
     }
-    return GiveItemEntryWithoutActor(gPlayState, ShipLuaHost::BuildOotSyntheticGetItemEntry(item)) ? SHIP_NATIVE_OK
-                                                                                                   : SHIP_NATIVE_LIMIT;
+    if (!GiveItemEntryWithoutActor(gPlayState, ShipLuaHost::BuildOotSyntheticGetItemEntry(item))) {
+        return SHIP_NATIVE_LIMIT;
+    }
+    Pending().item = item;
+    Pending().framesLeft = kGiveRetryFrames;
+    return SHIP_NATIVE_OK;
+}
+
+// Fim do update do Player (thread do jogo): atende os pedidos do console e rearma o get-item pendente.
+void UpdatePendingGive() {
+    auto& pending = Pending();
+    std::vector<std::string> names;
+    {
+        std::lock_guard<std::mutex> lock(pending.mutex);
+        names.swap(pending.names);
+    }
+    for (const auto& name : names) {
+        const auto& items = ShipLuaHost::GetOotNativeItemsServiceV2();
+        uint8_t item = 0;
+        if (items.find_item(name.c_str(), &item) != SHIP_NATIVE_OK) {
+            SPDLOG_WARN("Link-Span items: give_item '{}': nenhum mod registrou esse item", name);
+            continue;
+        }
+        const ShipNativeStatus status = items.give_item(item);
+        if (status != SHIP_NATIVE_OK) {
+            SPDLOG_WARN("Link-Span items: give_item '{}' recusado ({}); deixe o Link livre e tente de novo", name,
+                        static_cast<int>(status));
+        } else {
+            SPDLOG_INFO("Link-Span items: give_item '{}' (id {}) a caminho", name, item);
+        }
+    }
+    if (pending.framesLeft <= 0 || !gPlayState) {
+        return;
+    }
+    Player* player = GET_PLAYER(gPlayState);
+    const auto* record = ShipLuaHost::FindOotItem(pending.item);
+    if (!player || !record || !record->hasGetItem) {
+        pending.framesLeft = 0; // o mod saiu ou trocou o item
+        return;
+    }
+    if (player->stateFlags1 & PLAYER_STATE1_GETTING_ITEM) {
+        return; // a cena do get-item já começou; o receive limpa o pedido
+    }
+    const bool ours =
+        player->getItemEntry.modIndex == kGetItemModIndex && player->getItemEntry.itemId == pending.item;
+    if (--pending.framesLeft == 0) {
+        SPDLOG_WARN("Link-Span items: o Link nao pegou o item {} em {} frames; pedido descartado", pending.item,
+                    kGiveRetryFrames);
+        if (ours && player->interactRangeActor != &player->actor) {
+            player->getItemId = GI_NONE;
+            player->getItemEntry = GET_ITEM_NONE;
+        }
+        return;
+    }
+    // Só rearma o próprio pedido; um item oferecido por outro ator (baú, NPC) passa na frente.
+    if ((player->getItemId == GI_NONE || ours) && player->interactRangeActor != &player->actor) {
+        GiveItemEntryWithoutActor(gPlayState, ShipLuaHost::BuildOotSyntheticGetItemEntry(pending.item));
+    }
 }
 
 void BuildGetItemMessage(uint16_t*, bool* loadFromMessageTable) {
@@ -269,6 +344,7 @@ void RegisterOotItemGameHooks() {
     SetOotItemsBridge(bridge);
 
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnOpenText>(kGetItemTextId, BuildGetItemMessage);
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerUpdate>(UpdatePendingGive);
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnVanillaBehavior>(
         VB_ITEM_ACTION_BE_NONE, [](GIVanillaBehavior, bool* should, va_list original) {
             if (IsOotSyntheticItemId(VaItem(original))) {
@@ -300,41 +376,74 @@ void RegisterOotItemGameHooks() {
         });
 }
 
+// give_item linkspan <id> do console: qualquer thread; o pedido sai no próximo update do Player.
+void QueueOotItemGive(const std::string& name) {
+    auto& pending = Pending();
+    std::lock_guard<std::mutex> lock(pending.mutex);
+    pending.names.push_back(name);
+}
+
 // Na thread do jogo, antes da seção base ir para o arquivo.
-void StoreOotItemButtons() {
-    const auto buttons = ExportOotItemButtons();
-    nlohmann::json existing;
-    uint32_t version = 0;
-    if (buttons.empty() && !GetOotHostSaveBlock(kButtonsBlock, existing, version)) {
-        return;
-    }
+nlohmann::json ButtonsToJson(const std::map<uint8_t, std::string>& buttons) {
     nlohmann::json data = nlohmann::json::object();
     for (const auto& [button, name] : buttons) {
         data[std::to_string(button)] = name;
     }
-    SetOotHostSaveBlock(kButtonsBlock, kButtonsVersion, nlohmann::json{ { "buttons", std::move(data) } });
+    return data;
+}
+
+std::map<uint8_t, std::string> ButtonsFromJson(const nlohmann::json& data, const char* key) {
+    std::map<uint8_t, std::string> buttons;
+    if (!data.is_object() || !data.contains(key) || !data[key].is_object()) {
+        return buttons;
+    }
+    for (const auto& [button, value] : data[key].items()) {
+        if (!value.is_string() || button.size() != 1 || button[0] < '1' || button[0] > '3') {
+            continue;
+        }
+        buttons[static_cast<uint8_t>(button[0] - '0')] = value.get<std::string>();
+    }
+    return buttons;
+}
+
+void StoreOotItemButtons() {
+    const auto buttons = ExportOotItemButtons();
+    // SDK-V1-INTEGRATE2 (D22/S2): "base" grava childEquips/adultEquips sem item de mod; o botão C da outra idade
+    // também vai pelo nome. As chaves "child"/"adult" só aparecem com item de mod (versão 1 ignora chave extra).
+    const auto child = ExportOotEquipButtons(gSaveContext.childEquips.buttonItems);
+    const auto adult = ExportOotEquipButtons(gSaveContext.adultEquips.buttonItems);
+    nlohmann::json existing;
+    uint32_t version = 0;
+    if (buttons.empty() && child.empty() && adult.empty() &&
+        !GetOotHostSaveBlock(kButtonsBlock, existing, version)) {
+        return;
+    }
+    nlohmann::json block{ { "buttons", ButtonsToJson(buttons) } };
+    if (!child.empty()) {
+        block["child"] = ButtonsToJson(child);
+    }
+    if (!adult.empty()) {
+        block["adult"] = ButtonsToJson(adult);
+    }
+    SetOotHostSaveBlock(kButtonsBlock, kButtonsVersion, std::move(block));
 }
 
 // Depois de carregar o arquivo inteiro: nomes voltam a ids; id sintético sem registro sai.
 void RestoreOotItemButtonsFromSave() {
-    std::map<uint8_t, std::string> buttons;
     nlohmann::json data;
     uint32_t version = 0;
-    if (GetOotHostSaveBlock(kButtonsBlock, data, version) && version == kButtonsVersion && data.is_object() &&
-        data.contains("buttons") && data["buttons"].is_object()) {
-        for (const auto& [key, value] : data["buttons"].items()) {
-            if (!value.is_string() || key.size() != 1 || key[0] < '1' || key[0] > '3') {
-                continue;
-            }
-            buttons[static_cast<uint8_t>(key[0] - '0')] = value.get<std::string>();
-        }
-    }
+    const bool found = GetOotHostSaveBlock(kButtonsBlock, data, version) && version == kButtonsVersion;
+    const auto buttons = found ? ButtonsFromJson(data, "buttons") : std::map<uint8_t, std::string>{};
     RestoreOotItemButtons(buttons);
     for (const auto& [button, name] : buttons) {
         if (gSaveContext.equips.buttonItems[button] == ITEM_NONE) {
             SPDLOG_WARN("Link-Span items: o botão C {} tinha '{}', que nenhum mod carregado registrou", button, name);
         }
     }
+    RestoreOotEquipButtons(found ? ButtonsFromJson(data, "child") : std::map<uint8_t, std::string>{},
+                           gSaveContext.childEquips.buttonItems, gSaveContext.childEquips.cButtonSlots, SLOT_NONE);
+    RestoreOotEquipButtons(found ? ButtonsFromJson(data, "adult") : std::map<uint8_t, std::string>{},
+                           gSaveContext.adultEquips.buttonItems, gSaveContext.adultEquips.cButtonSlots, SLOT_NONE);
     ClearEquips(gSaveContext.childEquips, ITEM_NONE, true);
     ClearEquips(gSaveContext.adultEquips, ITEM_NONE, true);
 }
@@ -360,6 +469,9 @@ extern "C" s32 LinkSpan_GetSyntheticItemAmmo(s32 item, s16* ammo, s32* full) {
 // Caixa de texto do get-item aberta: entrega ao mod. Depois, como o Item_Give, avisa o OnItemReceive: é por ele que
 // a fila do randomizer dá a check como entregue (sem isso ela entrega de novo a cada frame livre).
 extern "C" void LinkSpan_ReceiveSyntheticItem(PlayState*, u16 item) {
+    if (Pending().framesLeft > 0 && Pending().item == item) {
+        Pending().framesLeft = 0;
+    }
     const auto* record = ShipLuaHost::FindOotItem(static_cast<uint8_t>(item));
     if (record && record->receive) {
         const auto receive = record->receive;

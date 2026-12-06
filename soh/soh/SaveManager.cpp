@@ -13,6 +13,7 @@
 
 #include "SaveManager.h"
 #include "soh/unbound/SceneFlagsExt.h"
+#include "soh/unbound/SaveWideFields.h"
 #include "OTRGlobals.h"
 #include "Enhancements/game-interactor/GameInteractor.h"
 #include "Enhancements/randomizer/SeedContext.h"
@@ -25,6 +26,7 @@
 #include "ResourceManagerHelpers.h"
 #include "soh/SohGui/SohGui.hpp"
 #include "soh/native/OotNativeSave.h"
+#include "soh/native/oot_items.h"
 #include "../src/code/linkspan_vanilla.h"
 
 extern "C" {
@@ -36,6 +38,72 @@ extern "C" {
 
 extern "C" SaveContext gSaveContext;
 using namespace std::string_literals;
+
+// SOH [Link-Span] SDK-V1-SAVECOMPAT (D9): campos alargados pelo Unbound. "base"/"sohStats" no formato do 9.3.0;
+// o valor largo só na seção LinkSpanSaveWide::kSectionName, com o motor estendido.
+namespace {
+
+nlohmann::json sLinkSpanWidePending; // seção lida; aplicada depois de todas as seções (ordem alfabética)
+
+LinkSpanSaveWide::Fields LinkSpanWideFieldsOf(const SaveContext& saveContext) {
+    LinkSpanSaveWide::Fields fields;
+    fields.horsePos[0] = saveContext.horseData.pos.x;
+    fields.horsePos[1] = saveContext.horseData.pos.y;
+    fields.horsePos[2] = saveContext.horseData.pos.z;
+    for (size_t i = 0; i < ARRAY_COUNT(saveContext.ship.stats.sceneTimestamps); i++) {
+        fields.timestampRooms.push_back(saveContext.ship.stats.sceneTimestamps[i].room);
+    }
+    return fields;
+}
+
+void LinkSpanSetWideFields(SaveContext& saveContext, const LinkSpanSaveWide::Fields& fields) {
+    saveContext.horseData.pos.x = fields.horsePos[0];
+    saveContext.horseData.pos.y = fields.horsePos[1];
+    saveContext.horseData.pos.z = fields.horsePos[2];
+    for (size_t i = 0; i < ARRAY_COUNT(saveContext.ship.stats.sceneTimestamps); i++) {
+        saveContext.ship.stats.sceneTimestamps[i].room = fields.timestampRooms[i];
+    }
+}
+
+// Cópia de um ItemEquips sem item de mod, para gravar em "base".
+ItemEquips LinkSpanBaseEquips(const ItemEquips& equips) {
+    ItemEquips copy = equips;
+    LinkSpanSaveWide::ScrubSyntheticButtons(copy.buttonItems, ARRAY_COUNT(copy.buttonItems), copy.cButtonSlots,
+                                            ARRAY_COUNT(copy.cButtonSlots), LINKSPAN_OOT_ITEMS_FIRST_ID,
+                                            LINKSPAN_OOT_ITEMS_LAST_ID, ITEM_NONE, SLOT_NONE);
+    return copy;
+}
+
+void LinkSpanSaveWideSection(const SaveContext& saveContext, int sectionID, bool fullSave) {
+    // Sempre grava a chave: o bloco da seção é reaproveitado entre gravações.
+    SaveManager::Instance->SaveData("fields", LinkSpanSaveWide::Encode(LinkSpanWideFieldsOf(saveContext)));
+}
+
+void LinkSpanLoadWideSection() {
+    SaveManager::Instance->LoadData("fields", sLinkSpanWidePending);
+}
+
+void LinkSpanInitWideSection(bool isDebug) {
+    sLinkSpanWidePending = nlohmann::json();
+}
+
+// Depois de todas as seções: com o motor estendido aplica o valor largo; sem ele deixa os campos como o upstream os
+// teria e tira item de mod que um save antigo tenha deixado nos botões.
+void LinkSpanFinishWideLoad() {
+    auto fields = LinkSpanWideFieldsOf(gSaveContext);
+    if (LinkSpan_EngineExtended()) {
+        LinkSpanSaveWide::Apply(sLinkSpanWidePending, fields);
+    } else {
+        LinkSpanSaveWide::Narrow(fields);
+        for (ItemEquips* equips : { &gSaveContext.equips, &gSaveContext.childEquips, &gSaveContext.adultEquips }) {
+            *equips = LinkSpanBaseEquips(*equips);
+        }
+    }
+    LinkSpanSetWideFields(gSaveContext, fields);
+    sLinkSpanWidePending = nlohmann::json();
+}
+
+} // namespace
 
 #if defined(__WIIU__) || defined(__SWITCH__)
 // std::filesystem::copy_file doesn't work properly with the Wii U's toolchain atm
@@ -196,6 +264,11 @@ SaveManager::SaveManager() {
     // OOT-VANILLA-001: sem mod, nenhuma cena tem sala >= 32 e o save fica no formato do upstream.
     if (LinkSpan_EngineExtended()) {
         SceneFlagsExt_RegisterSaveFunctions(*this);
+        // SDK-V1-SAVECOMPAT (D9): valor largo do cavalo e das salas dos timestamps, fora das seções do 9.3.0.
+        AddLoadFunction(LinkSpanSaveWide::kSectionName, LinkSpanSaveWide::kSectionVersion, LinkSpanLoadWideSection);
+        AddSaveFunction(LinkSpanSaveWide::kSectionName, LinkSpanSaveWide::kSectionVersion, LinkSpanSaveWideSection,
+                        true, SECTION_PARENT_NONE);
+        AddInitFunction(LinkSpanInitWideSection);
     }
 
     AddInitFunction(InitFileImpl);
@@ -1432,6 +1505,8 @@ void SaveManager::LoadFile(int fileNum) {
                 assert(false);
                 break;
         }
+        // SOH [Link-Span] SDK-V1-SAVECOMPAT (D9): antes dos hooks de load, que já veem os campos finais.
+        LinkSpanFinishWideLoad();
         InitMeta(fileNum);
         GameInteractor::Instance->ExecuteHooks<GameInteractor::OnLoadFile>(fileNum);
     } catch ([[maybe_unused]] const std::exception& e) {
@@ -2297,34 +2372,39 @@ void SaveManager::SaveBase(const SaveContext& saveContext, int sectionID, bool f
     SaveManager::Instance->SaveData("isDoubleDefenseAcquired", saveContext.isDoubleDefenseAcquired);
     SaveManager::Instance->SaveData("bgsFlag", saveContext.bgsFlag);
     SaveManager::Instance->SaveData("ocarinaGameRoundNum", saveContext.ocarinaGameRoundNum);
+    // SOH [Link-Span] SDK-V1-SAVECOMPAT: botão com item de mod sai vazio em "base" (o upstream indexa gItemIcons pelo
+    // id); com o motor estendido o host o restaura pelo nome (linkspan.items).
+    const ItemEquips childEquips = LinkSpanBaseEquips(saveContext.childEquips);
+    const ItemEquips adultEquips = LinkSpanBaseEquips(saveContext.adultEquips);
+    const ItemEquips equips = LinkSpanBaseEquips(saveContext.equips);
     SaveManager::Instance->SaveStruct("childEquips", [&]() {
         SaveManager::Instance->SaveArray(
-            "buttonItems", ARRAY_COUNT(saveContext.childEquips.buttonItems),
-            [&](size_t i) { SaveManager::Instance->SaveData("", saveContext.childEquips.buttonItems[i]); });
+            "buttonItems", ARRAY_COUNT(childEquips.buttonItems),
+            [&](size_t i) { SaveManager::Instance->SaveData("", childEquips.buttonItems[i]); });
         SaveManager::Instance->SaveArray(
-            "cButtonSlots", ARRAY_COUNT(saveContext.childEquips.cButtonSlots),
-            [&](size_t i) { SaveManager::Instance->SaveData("", saveContext.childEquips.cButtonSlots[i]); });
-        SaveManager::Instance->SaveData("equipment", saveContext.childEquips.equipment);
+            "cButtonSlots", ARRAY_COUNT(childEquips.cButtonSlots),
+            [&](size_t i) { SaveManager::Instance->SaveData("", childEquips.cButtonSlots[i]); });
+        SaveManager::Instance->SaveData("equipment", childEquips.equipment);
     });
     SaveManager::Instance->SaveStruct("adultEquips", [&]() {
         SaveManager::Instance->SaveArray(
-            "buttonItems", ARRAY_COUNT(saveContext.adultEquips.buttonItems),
-            [&](size_t i) { SaveManager::Instance->SaveData("", saveContext.adultEquips.buttonItems[i]); });
+            "buttonItems", ARRAY_COUNT(adultEquips.buttonItems),
+            [&](size_t i) { SaveManager::Instance->SaveData("", adultEquips.buttonItems[i]); });
         SaveManager::Instance->SaveArray(
-            "cButtonSlots", ARRAY_COUNT(saveContext.adultEquips.cButtonSlots),
-            [&](size_t i) { SaveManager::Instance->SaveData("", saveContext.adultEquips.cButtonSlots[i]); });
-        SaveManager::Instance->SaveData("equipment", saveContext.adultEquips.equipment);
+            "cButtonSlots", ARRAY_COUNT(adultEquips.cButtonSlots),
+            [&](size_t i) { SaveManager::Instance->SaveData("", adultEquips.cButtonSlots[i]); });
+        SaveManager::Instance->SaveData("equipment", adultEquips.equipment);
     });
     SaveManager::Instance->SaveData("unk_54", saveContext.unk_54);
     SaveManager::Instance->SaveData("savedSceneNum", saveContext.savedSceneNum);
     SaveManager::Instance->SaveStruct("equips", [&]() {
-        SaveManager::Instance->SaveArray("buttonItems", ARRAY_COUNT(saveContext.equips.buttonItems), [&](size_t i) {
-            SaveManager::Instance->SaveData("", saveContext.equips.buttonItems[i]);
+        SaveManager::Instance->SaveArray("buttonItems", ARRAY_COUNT(equips.buttonItems), [&](size_t i) {
+            SaveManager::Instance->SaveData("", equips.buttonItems[i]);
         });
-        SaveManager::Instance->SaveArray("cButtonSlots", ARRAY_COUNT(saveContext.equips.cButtonSlots), [&](size_t i) {
-            SaveManager::Instance->SaveData("", saveContext.equips.cButtonSlots[i]);
+        SaveManager::Instance->SaveArray("cButtonSlots", ARRAY_COUNT(equips.cButtonSlots), [&](size_t i) {
+            SaveManager::Instance->SaveData("", equips.cButtonSlots[i]);
         });
-        SaveManager::Instance->SaveData("equipment", saveContext.equips.equipment);
+        SaveManager::Instance->SaveData("equipment", equips.equipment);
     });
     SaveManager::Instance->SaveStruct("inventory", [&]() {
         SaveManager::Instance->SaveArray("items", ARRAY_COUNT(saveContext.inventory.items), [&](size_t i) {
@@ -2406,10 +2486,11 @@ void SaveManager::SaveBase(const SaveContext& saveContext, int sectionID, bool f
     });
     SaveManager::Instance->SaveStruct("horseData", [&]() {
         SaveManager::Instance->SaveData("scene", saveContext.horseData.scene);
+        // SOH [Link-Span] SDK-V1-SAVECOMPAT (D9): Vec3s do 9.3.0; o float fica em LinkSpanSaveWide::kSectionName.
         SaveManager::Instance->SaveStruct("pos", [&]() {
-            SaveManager::Instance->SaveData("x", saveContext.horseData.pos.x);
-            SaveManager::Instance->SaveData("y", saveContext.horseData.pos.y);
-            SaveManager::Instance->SaveData("z", saveContext.horseData.pos.z);
+            SaveManager::Instance->SaveData("x", LinkSpanSaveWide::NarrowS16(saveContext.horseData.pos.x));
+            SaveManager::Instance->SaveData("y", LinkSpanSaveWide::NarrowS16(saveContext.horseData.pos.y));
+            SaveManager::Instance->SaveData("z", LinkSpanSaveWide::NarrowS16(saveContext.horseData.pos.z));
         });
         SaveManager::Instance->SaveData("angle", saveContext.horseData.angle);
     });

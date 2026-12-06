@@ -11,8 +11,9 @@ Coremod `linkspan.nei`. Brings items from the [Not Enough Items](https://github.
 ## Installation
 
 1. Have Ship of Harkinian with the Link-Span overlay installed. The package name includes the host's layout id
-   (`layout-xxxxxxxx`), and it must match that of the installed `soh.exe`. Also install the `soh.symbols`
-   generated for that same executable next to `soh.exe`.
+   (`layout-xxxxxxxx`), and it must match that of the installed `soh.exe`. The package does not bring a
+   `soh.symbols`: keep the one that came with your `soh.exe`. The host only accepts the `soh.symbols` generated for
+   its own executable; replacing it with one from another build turns off NEI's item code.
 2. Copy the `.shipmod` to the game's `mods` folder without extracting it.
 3. Launch the game. A `nei-core:` line in the log (`logs/Ship of Harkinian.log`) shows the coremod's state.
 
@@ -79,13 +80,14 @@ add-ons registered in this session. The result appears in **Status** and in the 
 Compiled code, automated tests and in-game tests are different kinds of evidence. Consult the
 report in the playable folder for the scenarios actually observed in this delivery.
 
-The package includes the SHA-256 of the `soh.exe` it was built for:
+The package carries the host's layout id and a pin (SHA-256 of the normalized source) of each host function the
+fork's copy replaces (`provider/patch-pins.json`), not the SHA-256 of one `soh.exe`:
 
-- **With that executable and the matching `soh.symbols`:** the fork's item code runs through the escape hatch
-  (`fork: ativo`). The log should report defined items; `definidos=0` and `fork: desligado` indicate that NEI
-  did not initialize the items.
-- **With another executable:** only item registration works, and the log line shows the fork disabled. The game runs
-  normally in both cases.
+- **Any `soh.exe` with the same layout id, its own `soh.symbols` and those functions unchanged:** the fork's item
+  code runs through the escape hatch (`fork: ativo`). The log should report defined items; `definidos=0` and
+  `fork: desligado` indicate that NEI did not initialize the items.
+- **A host where one of those functions changed:** the host refuses all of NEI's detours; only item registration
+  works, and the log line shows the fork disabled. The game runs normally in both cases.
 
 ## Item assets
 

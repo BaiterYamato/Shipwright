@@ -17,15 +17,10 @@ extern void LinkSpan_CameraCleared(PlayState* play, s16 camId);
 #include <overlays/misc/ovl_kaleido_scope/z_kaleido_scope.h>
 #include "soh/Enhancements/enhancementTypes.h"
 #include "soh/Enhancements/Graphics/ShaderPacks/WorldPass.h"
-#include "soh/Enhancements/Graphics/WaterRipple/WaterRipple.h"
-#include "soh/Enhancements/Graphics/Decals/ImpactDecals.h"
-#include "soh/Enhancements/Graphics/Debris/PersistentDebris.h"
-#include "soh/Enhancements/Graphics/Leaves/DetachedLeaves.h"
-#include "soh/Enhancements/Graphics/Weather/WetSurface.h"
-#include "soh/Enhancements/Graphics/Weather/WindField.h"
+#include "linkspan_graphics.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/OTRGlobals.h"
-#include <fast/labpbr_kokiri.h>
+#include <fast/surface_materials.h>
 #include <fast/world_postprocess.h>
 #include <fast/world_presentation.h>
 #include <libultraship/bridge/gfxdebuggerbridge.h>
@@ -251,10 +246,6 @@ Gfx* Play_SetFog(PlayState* play, Gfx* gfx) {
 }
 
 void Play_Destroy(GameState* thisx) {
-    ImpactDecals_Reset();
-    // R058/R050: nenhum destroço, folha ou segmento atravessa a troca de cena.
-    PersistentDebris_Reset();
-    DetachedLeaves_Reset();
     PlayState* play = (PlayState*)thisx;
     Player* player = GET_PLAYER(play);
 
@@ -423,10 +414,6 @@ SavedSceneFlags* LinkSpan_SceneFlags(s32 sceneNum);
 void LinkSpan_PlayUpdate(PlayState* play);
 
 void Play_Init(GameState* thisx) {
-    ImpactDecals_Reset();
-    // R058/R050: nenhum destroço, folha ou segmento atravessa a troca de cena.
-    PersistentDebris_Reset();
-    DetachedLeaves_Reset();
     PlayState* play = (PlayState*)thisx;
     LinkSpan_ResetFogScene();
     GraphicsContext* gfxCtx = play->state.gfxCtx;
@@ -1395,18 +1382,22 @@ void Play_DrawOverlayElements(PlayState* play) {
     }
 }
 
-// O marcador é consumido depois de POLY_XLU, antes da cópia da pausa ou do HUD.
+// SOH [Link-Span] HOST-SLIM-002 (linkspan.oot.fog_box). Chamada antes de LinkSpan_TakeFogGrid, que fecha o quadro.
+int LinkSpan_TakeFogBox(void* play, FastFogVolume* volume);
+
+// O marcador é consumido depois de POLY_XLU, antes da cópia da pausa ou do HUD. Sem grid e sem caixa de um mod, nada
+// é desenhado: o host não tem caixa própria.
 static void Play_DrawFogVolume(PlayState* play) {
-    s32 mode = CVarGetInteger(CVAR_DEVELOPER_TOOLS("FogVolumeProbe"), 0);
+    FastFogVolume box;
     FastFogVolume volume;
     const FastFogFlow* flow = NULL;
+    memset(&box, 0, sizeof(box));
+    // A caixa é decidida no consumo: com grid V1/V2 submetido no quadro, ela é descartada.
+    s32 hasBox = LinkSpan_TakeFogBox(play, &box);
     s32 dynamic = LinkSpan_TakeFogGrid(play, &volume, &flow);
-    if ((!dynamic && (mode < 1 || mode > 3 || play->sceneNum != SCENE_HYRULE_FIELD)) || gSaveContext.gameMode != 0 ||
-        CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"), 0) || HREG(80) == 11) {
+    if ((!dynamic && !hasBox) || gSaveContext.gameMode != 0 || CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"), 0) ||
+        HREG(80) == 11) {
         return;
-    }
-    if (mode != 2 && mode != 3) {
-        mode = 1;
     }
 
     View* view = &play->view;
@@ -1420,18 +1411,30 @@ static void Play_DrawFogVolume(PlayState* play) {
     }
 
     GraphicsContext* gfxCtx = play->state.gfxCtx;
-    FastFogVolume camera = {
-        .eye = { view->eye.x, view->eye.y, view->eye.z, mode },
-        .forward = { -viewing.mf[0][2], -viewing.mf[1][2], -viewing.mf[2][2], 0.019f },
-        .right = { viewing.mf[0][0], viewing.mf[1][0], viewing.mf[2][0], -projection.mf[2][3] / projection.mf[0][0] },
-        .up = { viewing.mf[0][1], viewing.mf[1][1], viewing.mf[2][1], -projection.mf[2][3] / projection.mf[1][1] },
-        .depth = { projection.mf[2][2], projection.mf[2][3], projection.mf[3][2], view->zFar },
-        .minimum = { -215.0f, -12.0f, 935.0f, 30.0f },
-        .maximum = { 535.0f, 85.0f, 1845.0f, 100.0f },
-        .color = { 0.73f, 0.81f, 0.85f, 0.0f },
-    };
+    // Câmera e projeção do host; caixa (limites, cor, modo, extinção, decaimento, borda) vinda do fog_box do mod.
+    FastFogVolume camera = box;
+    camera.eye[0] = view->eye.x;
+    camera.eye[1] = view->eye.y;
+    camera.eye[2] = view->eye.z;
+    camera.forward[0] = -viewing.mf[0][2];
+    camera.forward[1] = -viewing.mf[1][2];
+    camera.forward[2] = -viewing.mf[2][2];
+    camera.right[0] = viewing.mf[0][0];
+    camera.right[1] = viewing.mf[1][0];
+    camera.right[2] = viewing.mf[2][0];
+    camera.right[3] = -projection.mf[2][3] / projection.mf[0][0];
+    camera.up[0] = viewing.mf[0][1];
+    camera.up[1] = viewing.mf[1][1];
+    camera.up[2] = viewing.mf[2][1];
+    camera.up[3] = -projection.mf[2][3] / projection.mf[1][1];
+    camera.depth[0] = projection.mf[2][2];
+    camera.depth[1] = projection.mf[2][3];
+    camera.depth[2] = projection.mf[3][2];
+    camera.depth[3] = view->zFar;
     if (dynamic) {
-        memcpy(volume.eye, camera.eye, sizeof(volume.eye));
+        // O grid é sempre desenhado no modo 1 (mundo): os modos de depuração 2/3 só existem na caixa.
+        memcpy(volume.eye, camera.eye, 3 * sizeof(f32));
+        volume.eye[3] = 1.0f;
         memcpy(volume.forward, camera.forward, 3 * sizeof(f32));
         memcpy(volume.right, camera.right, sizeof(volume.right));
         memcpy(volume.up, camera.up, sizeof(volume.up));
@@ -1449,7 +1452,7 @@ static void Play_DrawFogVolume(PlayState* play) {
     CLOSE_DISPS(gfxCtx);
 }
 
-static u32 Play_EncodeKokiriLabPbrSunComponent(f32 component) {
+static u32 Play_EncodeSurfaceMaterialSunComponent(f32 component) {
     f32 scaled = fminf(511.0f, fmaxf(-512.0f, component / 6.0f));
     return (u32)(s32)roundf(scaled) & 0x3FFu;
 }
@@ -1668,7 +1671,9 @@ void Play_Draw(PlayState* play) {
         if ((HREG(80) != 10) || (HREG(84) != 0)) {
             if (VREG(94) == 0) {
                 s32 roomDrawFlags;
-                s32 kokiriLabPbr = play->sceneNum == SCENE_KOKIRI_FOREST && CVarGetInteger(FAST_KOKIRI_LABPBR_CVAR, 0);
+                // SOH [Link-Span] HOST-SLIM-002: linkspan.oot.materials. Sem material registrado para a cena, nenhum
+                // marcador sai e o desenho é o original.
+                s32 surfaceMaterials = LinkSpan_SceneHasSurfaceMaterials(play->sceneNum);
 
                 if (HREG(80) != 10) {
                     roomDrawFlags = 3;
@@ -1678,21 +1683,21 @@ void Play_Draw(PlayState* play) {
                 ShaderPacks_CaptureWorldGeometry(gfxCtx, 1);
                 ShaderPacks_CaptureWaterSurface(gfxCtx, 1);
                 Scene_Draw(play);
-                if (kokiriLabPbr) {
+                if (surfaceMaterials) {
                     Gfx* marker = POLY_OPA_DISP++;
-                    u32 sunX = Play_EncodeKokiriLabPbrSunComponent(play->envCtx.sunPos.x);
-                    u32 sunY = Play_EncodeKokiriLabPbrSunComponent(play->envCtx.sunPos.y);
-                    u32 sunZ = Play_EncodeKokiriLabPbrSunComponent(play->envCtx.sunPos.z);
+                    u32 sunX = Play_EncodeSurfaceMaterialSunComponent(play->envCtx.sunPos.x);
+                    u32 sunY = Play_EncodeSurfaceMaterialSunComponent(play->envCtx.sunPos.y);
+                    u32 sunZ = Play_EncodeSurfaceMaterialSunComponent(play->envCtx.sunPos.z);
 
-                    marker->words.w0 = ((u32)FAST_GFX_WORLD_POSTPROCESS << 24) | FAST_WORLD_KOKIRI_LABPBR_BEGIN;
+                    marker->words.w0 = ((u32)FAST_GFX_WORLD_POSTPROCESS << 24) | FAST_WORLD_SURFACE_MATERIALS_BEGIN;
                     marker->words.w1 = sunX | (sunY << 10) | (sunZ << 20);
                 }
                 Room_Draw(play, &play->roomCtx.curRoom, roomDrawFlags & 3);
                 Room_Draw(play, &play->roomCtx.prevRoom, roomDrawFlags & 3);
-                if (kokiriLabPbr) {
+                if (surfaceMaterials) {
                     Gfx* marker = POLY_OPA_DISP++;
 
-                    marker->words.w0 = ((u32)FAST_GFX_WORLD_POSTPROCESS << 24) | FAST_WORLD_KOKIRI_LABPBR_END;
+                    marker->words.w0 = ((u32)FAST_GFX_WORLD_POSTPROCESS << 24) | FAST_WORLD_SURFACE_MATERIALS_END;
                     marker->words.w1 = 0;
                 }
                 ShaderPacks_CaptureWaterSurface(gfxCtx, 0);
@@ -1771,22 +1776,12 @@ void Play_Draw(PlayState* play) {
             DebugDisplay_DrawObjects(play);
         }
 
-        // R054: vento compartilhado (pack, poeira, folhas, gorro); um passo por tick de jogo,
-        // antes de quem o amostra neste tick.
-        WindField_Tick(play);
-        // R057/R050: passo fixo de 20 Hz, protegido contra draws repetidos e pausa. As folhas
-        // avançam antes do WaterRipple_Tick para o toque na água entrar no mesmo tick.
-        PersistentDebris_Tick(play);
-        DetachedLeaves_Tick(play);
-        // R058/R050: OPA/XLU capturados como geometria do mundo, antes do shaderpack e do HUD.
+        // SOH [Link-Span] HOST-SLIM-002: oot.graphics.world_draw, uma vez por camada, dentro da captura de geometria
+        // do mundo e depois dos atores; é também o fim da janela de submissão de névoa. Sem hook, nada é emitido.
         ShaderPacks_CaptureWorldGeometry(gfxCtx, 1);
-        PersistentDebris_Draw(play);
-        DetachedLeaves_Draw(play);
+        LinkSpan_GraphicsWorldDraw(play, 0);
+        LinkSpan_GraphicsWorldDraw(play, 1);
         ShaderPacks_CaptureWorldGeometry(gfxCtx, 0);
-
-        WaterRipple_Tick(play);
-        ImpactDecals_Tick(play);
-        WetSurface_Tick(play);
         // Um snapshot por display list; ambas as fases usam matrizes interpoladas no replay.
         const u32 worldPassTicket = ShaderPacks_PrepareWorldPass(gfxCtx);
         Play_DrawFogVolume(play);

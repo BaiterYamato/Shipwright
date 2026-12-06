@@ -16,6 +16,11 @@ button, native Lens/mask shortcuts, and C-button positions in the HUD. Lua calls
 the DLL's private functions through `ship.native.call`; events use the existing
 Lua API.
 
+Stability levels (stable, experimental, internal) of every hook point, service,
+runtime member and manifest key, the Lua API 1.0 and the deprecation rule are in
+[sdk-api-levels.md](sdk-api-levels.md). What the host changes without mods is in
+[loader-fixes.md](loader-fixes.md).
+
 Pointers stay in native code and must not be retained across scenes or frames.
 You may retain a service table until shutdown; query gameplay pointers again on
 each call. Outside gameplay, player and scene pointers are null. Use the game
@@ -185,18 +190,25 @@ factory. `null`, `$replace`, `$order`, scene/room factories and the resource
 materialization adapter belonged to later Unbound slices. The current resources
 v3 bridge is described below.
 
+### `mods/` vs `resourcepacks/` separation (HOST-SLIM-002 A3 / Decision D7)
+
+Two folders are created automatically beside the executable at startup:
+
+- **`mods/`** — reserved for Link-Span mods (`.shipmod` packages or folders containing `manifest.toml`). `.o2r`/`.otr` archives inside `mods/<folder>/assets/` stay private to the mod under `mod/<stem>/` (with `objects/` and `textures/` aliases where free) and are promoted to the VFS root only via the `oot.mods.archives` hook.
+- **`resourcepacks/`** — folder for traditional loose asset packs (`.o2r`, `.otr`, `.ootrs`), mounted at the VFS root. Newly discovered packs are ordered alphabetically (and then follow the order saved in `gSettings.EnabledMods` via the Mods menu).
+- **Extended engine gate (`gLinkSpanEngineExtended`):** only a **loaded Link-Span mod that resolves to `engine = "extended"`** enables the extended engine (SDK v1 D1; see the `engine` key in the core manifest docs). A mod with `engine = "upstream"`, or with `api` >= 1.0 and no key, keeps the upstream engine; a legacy mod (`api` < 1.0) without the key still enables it, with a warning in the log. Resource packs in `resourcepacks/`, SDK tools (`--linkspan-tool`), and loose `.o2r`/`.otr` files left in `mods/` **never** enable the extended engine — without Link-Span mods, the game stays in upstream behavior.
+- **Transition compatibility:** loose `.o2r`/`.otr`/`.ootrs` files left directly in `mods/` are still mounted at the VFS root (with `resourcepacks/` taking precedence on name collisions), and emit both a `SPDLOG_WARN` log message and a visible warning in the Mods menu advising users to move them to `resourcepacks/`.
+
 ### Unbound layers (HOST-SLIM-001 F4)
 
-At boot, the host mounts every `.o2r`/`.otr` in `mods/` and `mods/<folder>/assets/` privately under
+At boot, the host mounts every `.o2r`/`.otr` in `mods/<folder>/assets/` (for folders with `manifest.toml`) privately under
 `mod/<stem>/` (`<stem>` is the filename without its extension). Entries in `objects/` and `textures/`
 also get aliases at their original paths when those paths are free.
 
 After mods load, archives from mod folders whose mod did not load are removed from the VFS and excluded
 from the OBSERVE hook `oot.mods.archives`, with the log
-`ShipLua: '<archive>' fora de oot.mods.archives e desmontado: ...`.
-An alias they occupied at boot is not reassigned to another archive: this known limitation already
-applied to all mod-folder archives before F4. The hook lists accepted archives in mounting order:
-those directly in `mods/` and those from loaded mods.
+`ShipLua: '<archive>' fora de oot.mods.archives: o mod da pasta '...' não carregou`.
+The hook lists accepted archives from loaded mods in mounting order.
 
 During hook dispatch, `mount_archive` from `linkspan.oot.resources` promotes an archive on that list:
 it mounts at the VFS root first, then removes the private mount (`mod/<stem>/` and its aliases), logging
@@ -444,6 +456,9 @@ Header: `soh/soh/native/oot_camera.h`.
   `is_owned` checks the token; releasing a lost token returns `OK`.
 - `get_view` reads the active camera regardless of owner.
 - Release on mod shutdown.
+- SDK v1 (D5): the host ships no free camera. The debug free camera (F8) is a
+  tool mod built on this service and on the `oot.input.pad` hook; without that
+  mod no free-camera hook, key or console toggle is installed.
 
 <a id="service-render"></a>
 
@@ -760,12 +775,18 @@ is not a complete list of current controls.
 ## Compatibility and scope
 
 Before accessing layouts, the provider checks header fingerprint and structure
-sizes. `LINKSPAN_OOT_LAYOUT_ID`, generated in `ExportSdk.cmake`, covers the C
-boundary: z64 structs in `soh/include`, service contracts in `soh/soh/native`,
-SDK `shiplua/native` headers and compiler flags. Internal changes in `soh/src`,
-the rest of `soh/soh` or libultraship do not change it by themselves. Providers
-using the escape hatch still depend on exact executable fingerprint and matching
-symbols. Changes to z64 structs or service contracts change the layout; rebuild
+sizes. `LINKSPAN_OOT_LAYOUT_ID` (SDK v1) is the SHA-256 of the layout table that
+`ExportSdk.cmake`/`LayoutId.cmake` measure at build time: sizes, alignment and
+field offsets of the C boundary types (z64 structs in `soh/include`, service
+contracts in `soh/soh/native`, `soh/native-sdk/include`, `shiplua/native`) and
+of the libultraship types they reach. Paths, line endings and comments do not
+change it; internal changes in `soh/src` or the rest of `soh/soh` do not either.
+Only the MSVC on the build machine of the SDK v1 cut was measured: another compiler
+or another compiler version may lay out a type differently, and that was not tested.
+A provider declaring a different `host_layout_id` is disabled before its DLL loads. Providers
+using internal access (`internal_access` + `patch-pins.json`, D13/D40) are verified against
+`host_layout_id`, the source pins of patched host functions, and matching `soh.symbols` — not
+the executable hash; exact `host_fingerprints` applies only to the deprecated legacy path. Changes to z64 structs or service contracts change the layout; rebuild
 against the matching SDK. Native code has the process's privileges and memory
 errors can crash the game. Layout verification does not sandbox the DLL.
 
@@ -887,6 +908,32 @@ they also consume slots in the 32-light actor/environment buffer. Game thread
 only; creation requires gameplay. Scene changes and unload remove lights;
 recreate invalid old handles. Operations are not reentrant. `get_point_light_info`
 provides identity for comparison only, not permission to write the host structure.
+
+<a id="service-fog-air-profile"></a>
+
+### `linkspan.oot.fog` v2: air profile (SDK v1)
+
+Header: `soh/native-sdk/include/oot_fog.h`. The service stays at version 2;
+`ShipOotFogFlowV2` gains the optional tail field `air_profile`
+(`const ShipOotFogAirProfileV1*`, after `detail`), read only when the flow sets
+`LINKSPAN_OOT_FOG_FLOW_AIR_PROFILE` (4096). Check that bit in `features` first;
+older hosts do not have it. Callers built against older headers keep working:
+their `size` ends before the field and the flag stays clear.
+
+- `ShipOotFogAirProfileV1` (44 bytes): `size`, `flags`, `half_height`,
+  `sun_anisotropy`, `beam_gain`, `shaft_strength`, `shaft_height`,
+  `shaft_center[2]`, `shaft_radius[2]`. Limits are the
+  `LINKSPAN_OOT_FOG_AIR_MAX_*` macros; out-of-range, non-finite values, unknown
+  flags or a shaft without radius reject the submit with `INVALID_ARGUMENT`.
+- `half_height > 0` with `upper_cells` widens the upper supports into an air
+  band lit with the given anisotropy and beam gain; the shaft traces the sun
+  through the elliptical opening at `shaft_height`.
+- `LINKSPAN_OOT_FOG_AIR_SOLAR_GEOMETRY` asks the host to capture solar occluders
+  for this play state even without the normal sky (shader packs with
+  `lights_fog`). The request lasts for the submit frame and the next one.
+- The host and the renderer keep no scene-specific air, beam or shaft values
+  (the former Kokiri path and its `FogreKokiri*` CVars are gone); the mod that
+  submits the flow owns them.
 
 <a id="service-nei-items"></a>
 

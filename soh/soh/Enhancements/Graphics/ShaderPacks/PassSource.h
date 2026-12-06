@@ -1,6 +1,5 @@
 #pragma once
 
-#include "PolicromaBridge.h"
 #include "PackHistory.h"
 
 #include <array>
@@ -12,22 +11,23 @@
 
 namespace ShaderPacks {
 
-// O manifesto v2 usa só as 4 primeiras entradas e 8 passes; o v3 (RFC 0035) chega a 16 entradas e 16 passes.
-constexpr size_t LegacyPassInputs = PolicromaMaxInputs;
-constexpr size_t MaxPassInputs = PolicromaV3MaxInputs;
-constexpr size_t MaxPasses = PolicromaV3MaxPasses;
+// Códigos internos das entradas de um passe (HOST-SLIM-002: o grafo vem de linkspan.oot.world_graph). t0..t3 são
+// as entradas antigas; t4..t15 só existem quando o passe as usa.
+constexpr size_t LegacyPassInputs = 4;
+constexpr size_t MaxPassInputs = 16;
+constexpr size_t MaxPasses = 16;
 constexpr size_t LegacyMaxPasses = 8;
-constexpr size_t MaxPassOutputs = PolicromaV3MaxOutputs;
-constexpr int UnboundInput = PolicromaUnboundInput;
-constexpr int SceneColorInput = PolicromaSceneColorInput;
-constexpr int SceneDepthInput = PolicromaSceneDepthInput;
-constexpr int SceneSunShadowInput = PolicromaSceneSunShadowInput;
-constexpr int SceneGeometryShadowInput = PolicromaSceneGeometryShadowInput;
-constexpr int SceneFogShadowInput = PolicromaSceneFogShadowInput;
-constexpr int ScenePointShadowInput = PolicromaScenePointShadowInput;
-constexpr int SceneNoiseInput = PolicromaSceneNoiseInput;
-constexpr int ZeroInput = PolicromaZeroInput;
-constexpr int OneInput = PolicromaOneInput;
+constexpr size_t MaxPassOutputs = 8;
+constexpr int UnboundInput = -1;
+constexpr int SceneColorInput = 0;
+constexpr int SceneDepthInput = -2;
+constexpr int SceneSunShadowInput = -3;
+constexpr int SceneGeometryShadowInput = -4;
+constexpr int SceneFogShadowInput = -5;
+constexpr int ScenePointShadowInput = -6;
+constexpr int SceneNoiseInput = -7;
+constexpr int ZeroInput = -8;
+constexpr int OneInput = -9;
 // Entrada interna do manifesto v3, fora da faixa de históricos válidos e dos valores da ponte.
 constexpr int SceneMaterialNormalInput = -1024;
 constexpr int SceneMaterialSpecularInput = -1025;
@@ -35,8 +35,8 @@ using IncludeFiles = std::map<std::string, std::string>;
 
 // v3: textura própria do pack (PNG entregue como include, decodificada pelo host); a entrada k usa
 // PackTextureInputBase - k.
-constexpr int PackTextureInputBase = PolicromaPackTextureInput;
-constexpr size_t MaxPackTextures = PolicromaV3MaxTextures;
+constexpr int PackTextureInputBase = -10;
+constexpr size_t MaxPackTextures = 6;
 inline constexpr bool IsPackTextureInput(int input) {
     return input <= PackTextureInputBase && input > PackTextureInputBase - static_cast<int>(MaxPackTextures);
 }
@@ -80,7 +80,7 @@ inline constexpr std::array<int, MaxPassInputs> UnboundInputs() {
     return inputs;
 }
 
-inline constexpr size_t MaxTransmissionMaterials = PolicromaMaxMaterials;
+inline constexpr size_t MaxTransmissionMaterials = 4;
 struct TransmissionMaterial {
     unsigned scene;
     std::string texture;
@@ -89,16 +89,25 @@ struct TransmissionMaterial {
 };
 using TransmissionMaterials = std::vector<TransmissionMaterial>;
 
+// Binding de um snapshot de mod num constant buffer do passe (b5..b7 ou b11..b13).
+struct SnapshotBinding {
+    std::string snapshot;
+    uint32_t schema = 0, slot = 0, bytes = 0;
+};
+
 struct PassSource {
     std::string file;
     std::string source;
+    std::string entryPoint = "main";
     unsigned divisor = 1;
     // Zero mantém a escala relativa antiga; size no JSON define um alvo fixo.
     unsigned width = 0, height = 0;
     bool persistent = false;
     std::array<int, MaxPassInputs> inputs = UnboundInputs();
     std::shared_ptr<const IncludeFiles> includes;
-    std::shared_ptr<const TransmissionMaterials> transmissionMaterials;
+    std::vector<SnapshotBinding> bindings;
+    // Snapshot RGBA16F da entrada t4 (LinkSpanWaterRippleField); vazio = textura neutra.
+    std::string rippleSnapshot;
     bool fogOver = false;
     unsigned outputs = 1;     // v3: alvos de cor escritos de uma vez (SV_Target0..n-1).
     unsigned shaderModel = 4; // v3: 5 compila ps_5_0.
