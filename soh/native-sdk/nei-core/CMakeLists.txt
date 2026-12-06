@@ -108,7 +108,8 @@ add_custom_command(OUTPUT "${nei_imports_asm}" "${nei_imports_c}"
     COMMAND "${Python3_EXECUTABLE}" "${fork_src}/gen_imports.py"
         "--obj;$<JOIN:$<TARGET_OBJECTS:nei_fork>,;--obj;>"
         --symbols "${NEI_HOST_SYMBOLS}" --out-asm "${nei_imports_asm}" --out-c "${nei_imports_c}"
-        --report "${nei_fork_dir}/nei_host_imports.txt"
+        --report "${nei_fork_dir}/nei_host_imports.txt" --out-names "${nei_fork_dir}/nei_host_names.txt"
+    BYPRODUCTS "${nei_fork_dir}/nei_host_names.txt"
     DEPENDS nei_fork $<TARGET_OBJECTS:nei_fork> "${fork_src}/gen_imports.py" "${NEI_HOST_SYMBOLS}"
     COMMAND_EXPAND_LISTS VERBATIM)
 
@@ -215,6 +216,20 @@ foreach(target linkspan_nei_core linkspan_nei_demo)
     endforeach()
 endforeach()
 
+# SDK v1 (D13): o que o NEI pede ao acesso interno "nei-core" do host e o pin de cada função do host que o fork
+# sobrepõe (os 7 desvios fixos + as sobrepostas do overlay). Roda a cada build depois da DLL (os nomes saem do
+# gen_imports.py) e só regrava o que mudou. Os pins são do fonte da árvore do host do SDK, a mesma que o host usa
+# no catálogo dele (tools/gen-internal-catalog.py); o pacote leva provider/patch-pins.json e o SHA-256 dele.
+set(nei_internal_list "${CMAKE_BINARY_DIR}/nei-internal-catalog.txt")
+add_custom_target(linkspan_nei_patch_pins ALL
+    COMMAND "${Python3_EXECUTABLE}" -B "${fork_src}/gen_internal_list.py"
+        --names "${nei_fork_dir}/nei_host_names.txt" --nei-fork "${nei_fork_dir}" --sdk-root "${nei_sdk_host_root}"
+        --out-list "${nei_internal_list}" --out-pins "${provider_dir}/patch-pins.json"
+    BYPRODUCTS "${nei_internal_list}" "${provider_dir}/patch-pins.json"
+    COMMENT "nei-core: lista interna nei-core e patch-pins.json"
+    VERBATIM)
+add_dependencies(linkspan_nei_patch_pins linkspan_nei_core)
+
 enable_testing()
 add_test(NAME linkspan_nei_core_tests COMMAND linkspan_nei_core_tests)
 add_test(NAME linkspan_nei_lantern_tests COMMAND linkspan_nei_lantern_tests)
@@ -223,5 +238,9 @@ add_test(NAME linkspan_nei_backend_tests COMMAND linkspan_nei_backend_tests)
 add_test(NAME linkspan_nei_inventory_controls_tests COMMAND linkspan_nei_inventory_controls_tests)
 add_test(NAME linkspan_nei_motion_visuals_tests COMMAND linkspan_nei_motion_visuals_tests)
 # readapt.py refaz resoluções do overlay quando só o host mudou (repositórios git temporários, sem rede).
+# O host do SDK oferece tudo o que o NEI pede (mesma lista, todo nome presente, todo desvio marcado como patch).
+add_test(NAME linkspan_nei_internal_catalog_check COMMAND "${Python3_EXECUTABLE}" -B
+    "${nei_sdk_host_root}/tools/gen-internal-catalog.py" --root "${nei_sdk_host_root}"
+    --list "${nei_sdk_host_root}/tools/internal-catalog-nei.txt" --check-provider "${nei_internal_list}")
 add_test(NAME linkspan_nei_readapt_tests COMMAND "${Python3_EXECUTABLE}" -B -m unittest test_readapt
          WORKING_DIRECTORY "${fork_src}")

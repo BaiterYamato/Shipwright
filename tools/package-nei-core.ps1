@@ -25,8 +25,9 @@ param(
 # - guia de instalação e de add-ons, componentes e licenças;
 # - o fonte do add-on de exemplo.
 # Ao lado do pacote fica o relatório com SHA-256 de cada arquivo.
-# O código de itens do fork NEI chama o soh.exe pelo escape hatch (ABI 1.3): o manifesto lista o SHA-256 do
-# executável alvo, e em outro executável só o registro de itens funciona.
+# O código de itens do fork NEI chama o soh.exe pelo acesso interno "nei-core" (SDK v1 D13, ABI 1.4): o manifesto
+# leva o layout id do host e o SHA-256 do patch-pins.json, não o SHA-256 do executável. Outro build do mesmo layout
+# aceita o pacote; uma função sobreposta que mudou no host recusa os desvios (o host compara os pins).
 # Os assets vêm do fork NEI (skijer/Shipwright, branch Not-Enough-Items, c29262b), que não declara licença; o
 # NOTICE.md e o docs/LICENSES.md do pacote dizem a origem.
 
@@ -52,6 +53,9 @@ function New-DeterministicZip([string]$Source, [string]$Destination) {
 
 $version = '0.3.26'
 $coreDll = Resolve-InputFile (Join-Path $ProviderDirectory 'linkspan_nei_core.dll') 'NEI core DLL'
+# SDK v1 (D13): pin de cada função do host que o fork sobrepõe, gerado no build do NEI (fork/gen_internal_list.py).
+$pinsFile = Resolve-InputFile (Join-Path $ProviderDirectory 'patch-pins.json') 'NEI patch pins'
+$pinsSha256 = (Get-FileHash -LiteralPath $pinsFile -Algorithm SHA256).Hash.ToLowerInvariant()
 
 # Assets: manifesto da versão/perfil atual; full confere oot.o2r + mm.o2r, oot só as bases OoT. Textura igual à
 # do jogo vira referência ao caminho do jogo, não cópia; cada .o2r deve bater com o SHA-256. Uma pasta velha
@@ -170,14 +174,18 @@ load_phase = "pre_game"
 description = "Not Enough Items items, an extra inventory page, and the linkspan.nei.items service for add-ons."
 
 [provider]
-abi_version = "1.3"
+abi_version = "1.4"
 win64 = "provider/linkspan_nei_core.dll"
-host_fingerprints = ["__FINGERPRINT__"]
+host_layout_id = "__LAYOUT__"
+internal_access = "nei-core"
+patch_pins = "provider/patch-pins.json"
+patch_pins_sha256 = "__PINS_SHA256__"
 '@
 Write-Utf8NoBom (Join-Path $coreStage 'manifest.toml') $coreManifest.Replace('__VERSION__', $version).Replace(
-    '__FINGERPRINT__', $fingerprint)
+    '__LAYOUT__', $layoutMatch.Groups[1].Value).Replace('__PINS_SHA256__', $pinsSha256)
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'core-main.lua') -Destination (Join-Path $coreStage 'main.lua')
 Copy-Item -LiteralPath $coreDll -Destination (Join-Path $coreStage 'provider\linkspan_nei_core.dll')
+Copy-Item -LiteralPath $pinsFile -Destination (Join-Path $coreStage 'provider\patch-pins.json')
 # A DLL procura <pacote>/assets antes de <jogo>/nei-assets (assets.cpp).
 foreach ($archive in $assetFiles) {
     Copy-Item -LiteralPath $archive -Destination (Join-Path $coreStage 'assets')
