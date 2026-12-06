@@ -13,8 +13,9 @@ Coremod `linkspan.nei`. Traz os itens do fork [Not Enough Items](https://github.
 ## Instalação
 
 1. Tenha o Ship of Harkinian com o overlay do Link-Span instalado. O nome do pacote traz o layout id do host
-   (`layout-xxxxxxxx`), e ele precisa ser igual ao do `soh.exe` instalado. Instale também o `soh.symbols`
-   gerado para esse mesmo executável ao lado de `soh.exe`.
+   (`layout-xxxxxxxx`), e ele precisa ser igual ao do `soh.exe` instalado. O pacote não traz `soh.symbols`:
+   mantenha o que veio com o seu `soh.exe`. O host só aceita o `soh.symbols` gerado para o próprio executável;
+   trocá-lo pelo de outro build desliga o código de itens do NEI.
 2. Copie o `.shipmod` para a pasta `mods` do jogo, sem descompactar.
 3. Abra o jogo. No log (`logs/Ship of Harkinian.log`) aparece uma linha `nei-core:` com o estado do coremod.
 
@@ -81,13 +82,14 @@ add-ons registrados nesta sessão. O resultado aparece em **Status** e no log.
 Código compilado, testes automatizados e teste em jogo são evidências diferentes. Consulte o
 relatório da pasta jogável para os cenários efetivamente observados nesta entrega.
 
-O pacote traz o SHA-256 do `soh.exe` para o qual foi compilado:
+O pacote traz o layout id do host e um pin (SHA-256 do fonte normalizado) de cada função do host que a cópia do
+fork substitui (`provider/patch-pins.json`), não o SHA-256 de um `soh.exe`:
 
-- **Com esse executável e o `soh.symbols` correspondente:** o código de itens do fork roda pelo escape hatch
-  (`fork: ativo`). O log deve informar itens definidos; `definidos=0` e `fork: desligado` indicam que o NEI
-  não inicializou os itens.
-- **Com outro:** só o registro de itens funciona, e a linha do log mostra o fork desligado. O jogo segue
-  normal nos dois casos.
+- **Qualquer `soh.exe` com o mesmo layout id, o `soh.symbols` dele e essas funções sem mudança:** o código de
+  itens do fork roda pelo escape hatch (`fork: ativo`). O log deve informar itens definidos; `definidos=0` e
+  `fork: desligado` indicam que o NEI não inicializou os itens.
+- **Um host em que uma dessas funções mudou:** o host recusa todos os desvios do NEI; só o registro de itens
+  funciona, e a linha do log mostra o fork desligado. O jogo segue normal nos dois casos.
 
 ## Assets dos itens
 

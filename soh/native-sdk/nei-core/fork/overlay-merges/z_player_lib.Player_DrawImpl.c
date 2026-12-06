@@ -1,4 +1,4 @@
-/* overlay-merge 406d282dcc20 ffcd6ba7d43c 86a311bf715d */
+/* overlay-merge b1bf11368c1b ffcd6ba7d43c 86a311bf715d */
 void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dListCount, s32 lod, s32 tunic, s32 boots,
                      s32 face, OverrideLimbDrawOpa overrideLimbDraw, PostLimbDrawOpa postLimbDraw, void* data) {
     Color_RGB8* color;
@@ -123,12 +123,12 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
     sDListsLodOffset = lod * 2;
 
     if (GameInteractor_Should(VB_PLAYER_DRAW, true, play, data)) {
-        // R059/R060: delimita o draw gameplay normal; inventário/primeira pessoa/outros caminhos ficam fora.
-        HatPhysics_BeginDraw(play, data,
-                             overrideLimbDraw == Player_OverrideLimbDrawGameplayDefault &&
-                                 postLimbDraw == Player_PostLimbDrawGameplay);
+        // SOH [Link-Span] HOST-SLIM-002: oot.player.limb_transform só no desenho normal de gameplay (path GAMEPLAY);
+        // inventário, primeira pessoa e outros caminhos ficam fora.
+        sLinkSpanGameplayLimbs = overrideLimbDraw == Player_OverrideLimbDrawGameplayDefault &&
+                                 postLimbDraw == Player_PostLimbDrawGameplay;
         SkelAnime_DrawFlexLod(play, skeleton, jointTable, dListCount, overrideLimbDraw, postLimbDraw, data, lod);
-        HatPhysics_EndDraw();
+        sLinkSpanGameplayLimbs = false;
     }
 
     if (!GameInteractor_InvisibleLinkActive() &&
@@ -217,4 +217,3 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
-

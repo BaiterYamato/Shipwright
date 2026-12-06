@@ -1,12 +1,12 @@
-/* overlay-merge 98b045789c48 5d532fd00eea b51691cbdd2b */
+/* overlay-merge 82bd29933a7b 5d532fd00eea b51691cbdd2b */
 s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot,
                                            void* thisx) {
     Player* this = (Player*)thisx;
 
     if (!Player_OverrideLimbDrawGameplayCommon(play, limbIndex, dList, pos, rot, thisx)) {
-        // R059/R060: compõe a correção limitada sobre a pose animada; com CVar=0 não altera nada.
-        if (limbIndex == PLAYER_LIMB_HAT) {
-            HatPhysics_Apply(play, this, pos, rot);
+        // SOH [Link-Span] HOST-SLIM-002: antes de compor a matriz local com a pai; sem hook não altera nada.
+        if (sLinkSpanGameplayLimbs) {
+            LinkSpan_PlayerLimbTransform(play, this, limbIndex, pos, rot);
         }
         // Gerudo Form dual-wield (hand = scimitar DL, sheath hidden). Skijer's NEI
         u8 gerudoHandled = GerudoForm_ResolveLimbDL(limbIndex, dList);
@@ -218,4 +218,3 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
 
     return false;
 }
-

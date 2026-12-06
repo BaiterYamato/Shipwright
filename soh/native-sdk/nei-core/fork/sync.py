@@ -47,7 +47,9 @@ def write(path, data):
 DATA_EXCLUDE = {"__gfxCtx"}
 
 
-def host_data_macros(repo, symbols):
+def host_data_macros(root, symbols):
+    # SDK v1 (N2): as declarações vêm da árvore do host que o SDK compila (--sdk-root), a mesma de gen_compat.py,
+    # não da fonte deste nei-core; com duas árvores, a macro seguia um header que o build não usa.
     data = set()
     for line in open(symbols, encoding="utf-8", errors="replace"):
         parts = line.rstrip("\n").split("\t")
@@ -59,11 +61,11 @@ def host_data_macros(repo, symbols):
     plain = re.compile(r"^\s*extern\s+(?!\"C\")[^;()=]*?\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*;")
     pointer = re.compile(r"^\s*extern\s+(?!\"C\")[^;=]*\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\(")
     for folder in ("soh/include", "soh/soh", "soh/src"):
-        for root, _, files in os.walk(os.path.join(repo, folder)):
+        for folder_root, _, files in os.walk(os.path.join(root, folder)):
             for file in files:
                 if not file.endswith(".h"):
                     continue
-                for line in open(os.path.join(root, file), encoding="utf-8", errors="replace"):
+                for line in open(os.path.join(folder_root, file), encoding="utf-8", errors="replace"):
                     if "##" in line or line.rstrip().endswith("\\") or "std::" in line:
                         continue
                     m = plain.match(line) or pointer.match(line)
@@ -454,7 +456,7 @@ def main():
     subprocess.run([sys.executable, os.path.join(HERE, "gen_compat.py"), repo, FORK_COMMIT, FORK_BASE,
                     os.path.join(out, "compat", "nei_compat.h"), os.path.join(out, "compat-report.txt"), sdk_root],
                    check=True)
-    macros, dados = host_data_macros(repo, symbols)
+    macros, dados = host_data_macros(sdk_root, symbols)
     with open(os.path.join(out, "compat", "nei_host_data.h"), "w", encoding="utf-8", newline="\n") as f:
         f.write(macros)
     extracted, sobrepostas, relatorios = extract(repo, out, symbols)

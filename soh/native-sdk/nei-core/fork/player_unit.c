@@ -41,7 +41,7 @@
 #include <stdlib.h>
 #include <assert.h>
 #include "backend_unit.h"
-#include "soh/Enhancements/Graphics/Decals/ImpactDecals.h"
+#include "code/linkspan_graphics.h"
 
 // Prototipos do host GFX-UNIFY usados pelos corpos mesclados do Player.
 extern u8 LinkSpan_PlayerQuadOwned(void* collider);
