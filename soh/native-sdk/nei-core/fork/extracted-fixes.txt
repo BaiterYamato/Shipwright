@@ -42,6 +42,10 @@ z_kaleido_scope_PAL.c ::: const char* twilightOverrideDraw = KaleidoScope_GetTwi
 # ficavam os do slot da página anterior.
 z_kaleido_item.c ::: ExtInv_SwitchPage(); ::: ExtInv_SwitchPage(); cursorItem = ExtInv_GetSlotItem(ExtInv_GetInventorySlot(pauseCtx->cursorPoint[PAUSE_ITEM]));
 
+# Slot vazio na página do NEI grava ITEM_NONE (0xFF) em cursorItem[PAUSE_ITEM]. Com PauseAnyCursor desligado,
+# KaleidoScope_UpdateNamePanel não convertia ITEM_NONE em PAUSE_ITEM_NONE e caía em iconNameTextures[0] ("Deku Stick").
+z_kaleido_scope_PAL.c ::: pauseCtx->namedItem = pauseCtx->cursorItem[pauseCtx->pageIndex]; ::: pauseCtx->namedItem = pauseCtx->cursorItem[pauseCtx->pageIndex]; if (pauseCtx->pageIndex == PAUSE_ITEM && pauseCtx->namedItem == ITEM_NONE) { pauseCtx->namedItem = PAUSE_ITEM_NONE; }
+
 # RC11 sem assets do MM (patch 0013): a página de quest do MM do kaleido fica travada fora, mesmo com o CVar ligado
 # na config de uma sessão antiga. O L não alterna mais a página (nem toca o som), e os dois pontos que a escolhem
 # leem 0.
